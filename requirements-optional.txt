@@ -1,0 +1,6 @@
+# These integrations are disabled by default and are not needed by TetherMem inference.
+dashscope==1.24.2
+wandb==0.27.0
+
+# flash-attn 2.8.3 was present in the validated CUDA environment. Install it
+# separately only when a wheel/build matching the active PyTorch and CUDA exists.

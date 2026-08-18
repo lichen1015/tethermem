@@ -1,0 +1,62 @@
+# Credentials and local environment
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+
+# Python, test, editor, and notebook state
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.idea/
+.vscode/
+external/
+
+# JavaScript and deployment outputs
+node_modules/
+.next/
+.wrangler/
+dist/
+build/
+
+# Downloaded public models and generated corpora
+models/
+checkpoints/
+wan_models/
+toydatasets/
+data/
+datasets/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Generated videos, masks, logs, and temporary outputs
+outputs/
+videos/
+tmp/
+temp/
+logs/
+*.log
+*.mp4
+*.mov
+*.npy
+*.npz
+
+# Databases, archives, and private evaluation material
+*.db
+*.sqlite
+*.sqlite3
+*.zip
+*.tar
+*.tgz
+*.tar.gz
+invite_token.txt
+private_*
+blind_eval*
+*pair_mapping*
+*assignment*
