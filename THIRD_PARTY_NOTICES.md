@@ -1,9 +1,12 @@
 # Third-party notices
 
-This repository is distributed under the Apache License 2.0 in `LICENSE` and
-contains modified source derived from several open research projects. The
-following notice is informational and does not replace the license text or the
-license notices retained in individual source files.
+TetherMem's original contributions are distributed under the MIT License in
+`LICENSE`. This repository also contains modified source derived from several
+open research projects. Those
+Apache-2.0-derived portions remain subject to the terms in
+`THIRD_PARTY_LICENSES/Apache-2.0.txt`. The following notice is informational
+and does not replace that license text or notices retained in individual
+source files.
 
 ## LongLive-RAG
 

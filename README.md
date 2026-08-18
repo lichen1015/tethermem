@@ -280,6 +280,7 @@ license notices.
 
 ## License
 
-This repository is released under the Apache License 2.0. See
-[`LICENSE`](LICENSE) for details. Downloaded models and external repositories
-remain subject to their own licenses and terms.
+TetherMem's original contributions are released under the
+[MIT License](LICENSE). Third-party-derived source, downloaded models, and
+external repositories remain subject to their respective licenses; see
+[Third-party notices](THIRD_PARTY_NOTICES.md).
