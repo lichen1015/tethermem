@@ -20,7 +20,7 @@ loaded by `configs/tethermem.yaml`.
 
 ## Pinned public revisions
 
-The release audit checked these public revisions on 2026-08-18:
+The release audit checked these public revisions on 2026-08-23:
 
 | Resource | Revision | License reported upstream |
 | --- | --- | --- |
@@ -36,34 +36,30 @@ The downloader pins the two Hugging Face revisions by default. Override
 `WAN_REVISION` or `LONGLIVE_RAG_REVISION` only when intentionally testing a
 different public snapshot, and use a different model directory for that run.
 
-## LongLive-RAG asset set
+## LongLive-RAG inference assets
 
-`scripts/download_models.sh` requests both `checkpoints/*` and
-`toydatasets/*`. The public asset set includes:
+`scripts/download_models.sh` downloads only the two LongLive-RAG files used by
+the standard TetherMem inference path:
 
 ```text
 checkpoints/causal_forcing.pt
-checkpoints/self_forcing.pt
-checkpoints/longlive_base.pt
-checkpoints/longlive_lora.pt
 checkpoints/ae_latent_mem.pt
-checkpoints/moviegenbench_128_refined.txt
-checkpoints/vidprom_filtered_extended.txt
-toydatasets/latent_*.pt
 ```
 
-The audit observed 20 public `toydatasets/latent_*.pt` files. They are useful
-for an AE code/data-contract check but are not the full training corpus.
-
-The two default checkpoint sizes are:
+Their sizes are:
 
 | File | Bytes | Approximate GiB |
 | --- | ---: | ---: |
 | `causal_forcing.pt` | 5,676,282,643 | 5.29 |
 | `ae_latent_mem.pt` | 362,866,531 | 0.34 |
 
-The complete LongLive-RAG Hugging Face resource set is approximately 20.697 GB
-decimal (19.276 GiB).
+Together they are approximately 6.039 GB decimal (5.62 GiB).
+
+The same Hugging Face repository also publishes `self_forcing.pt`,
+`longlive_base.pt`, `longlive_lora.pt`, prompt lists, and 20 toy latent files.
+Those assets support upstream comparisons, latent-corpus generation, or AE
+development; they are not loaded by the standard TetherMem pipeline. The full
+optional resource set is approximately 20.697 GB decimal (19.276 GiB).
 
 ## Wan asset set
 
@@ -101,14 +97,11 @@ not be substituted without intentionally changing the integration.
   causal generator and retrieval AE.
 - Default full-pipeline payload: approximately 24.5 GB decimal for Wan, the
   causal generator, retrieval AE, and SAM2 Hiera-L checkpoint.
-- Complete downloader payload: approximately 39.2 GB decimal for the full Wan
-  and LongLive-RAG repositories plus the SAM2 Hiera-L checkpoint.
-- Recommended free space before download: at least 45 GB when assets can be
-  materialized directly into the local directories.
-- Conservative allowance with a separate cache or interrupted downloads:
-  65-80 GB.
-- Generated latent corpora can exceed the model payload and must be budgeted
-  separately.
+- Recommended free space for the standard full pipeline: at least 30 GB when
+  assets are written directly into the local model directories, or about 45 GB
+  when keeping a separate Hugging Face cache.
+- Optional full upstream asset set: approximately 39.2 GB decimal including
+  Wan and SAM2, before any generated latent corpus.
 
 These are public model files and data, but they are still excluded from Git.
 
@@ -134,7 +127,9 @@ hf download Wan-AI/Wan2.1-T2V-1.3B \
 hf download qixinhu11/LongLive-RAG \
   --revision aaafe325726e0204ada9d1f019356fde97e08c2e \
   --local-dir "${MODEL_ROOT:-models}/longlive_rag" \
-  --include "checkpoints/*" "toydatasets/*"
+  --include \
+    "checkpoints/causal_forcing.pt" \
+    "checkpoints/ae_latent_mem.pt"
 
 mkdir -p "${MODEL_ROOT:-models}/sam2"
 curl --fail --location \
@@ -142,6 +137,16 @@ curl --fail --location \
   https://dl.fbaipublicfiles.com/segment_anything_2/072824/sam2_hiera_large.pt
 mv "${MODEL_ROOT:-models}/sam2/sam2_hiera_large.pt.part" \
   "${MODEL_ROOT:-models}/sam2/sam2_hiera_large.pt"
+```
+
+To inspect upstream-only checkpoints, prompts, and toy latents as well, run a
+separate optional download:
+
+```bash
+hf download qixinhu11/LongLive-RAG \
+  --revision aaafe325726e0204ada9d1f019356fde97e08c2e \
+  --local-dir "${MODEL_ROOT:-models}/longlive_rag" \
+  --include "checkpoints/*" "toydatasets/*"
 ```
 
 The scripts do not accept a credential argument, write credentials to disk, or

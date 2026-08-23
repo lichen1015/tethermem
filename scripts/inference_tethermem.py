@@ -81,9 +81,14 @@ def required_model_paths(config: Any) -> list[Path]:
 
     wan_dir = wan_model_dir(str(config.model_name))
     return [
+        wan_dir / "diffusion_pytorch_model.safetensors",
         wan_dir / "models_t5_umt5-xxl-enc-bf16.pth",
         wan_dir / "Wan2.1_VAE.pth",
         wan_dir / "config.json",
+        wan_dir / "google" / "umt5-xxl" / "special_tokens_map.json",
+        wan_dir / "google" / "umt5-xxl" / "spiece.model",
+        wan_dir / "google" / "umt5-xxl" / "tokenizer.json",
+        wan_dir / "google" / "umt5-xxl" / "tokenizer_config.json",
         Path(str(config.generator_ckpt)),
         Path(str(config.model_kwargs.ae_ckpt)),
     ]

@@ -10,13 +10,17 @@ longlive_revision="${LONGLIVE_RAG_REVISION:-aaafe325726e0204ada9d1f019356fde97e0
 
 wan_dir="${model_root}/wan_models/Wan2.1-T2V-1.3B"
 longlive_dir="${model_root}/longlive_rag"
+longlive_assets=(
+    "checkpoints/causal_forcing.pt"
+    "checkpoints/ae_latent_mem.pt"
+)
 
 if [[ "${dry_run}" == "1" ]]; then
     printf 'hf download %q --revision %q --local-dir %q\n' \
         'Wan-AI/Wan2.1-T2V-1.3B' "${wan_revision}" "${wan_dir}"
     printf 'hf download %q --revision %q --local-dir %q --include %q %q\n' \
         'qixinhu11/LongLive-RAG' "${longlive_revision}" "${longlive_dir}" \
-        'checkpoints/*' 'toydatasets/*'
+        "${longlive_assets[0]}" "${longlive_assets[1]}"
     exit 0
 fi
 
@@ -34,6 +38,6 @@ hf download Wan-AI/Wan2.1-T2V-1.3B \
 hf download qixinhu11/LongLive-RAG \
     --revision "${longlive_revision}" \
     --local-dir "${longlive_dir}" \
-    --include "checkpoints/*" "toydatasets/*"
+    --include "${longlive_assets[@]}"
 
-echo "Models downloaded under ${model_root}"
+echo "TetherMem inference models downloaded under ${model_root}"

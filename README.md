@@ -1,81 +1,88 @@
-# TetherMem
+<p align="center">
+  <img src="assets/tethermem-banner.png" alt="TetherMem: Tether the Subject, Release the Scene" width="100%" />
+</p>
 
-TetherMem is an inference-time spatial memory-routing method for long-video
-generation. It keeps retrieved subject memory stable while allowing background
-memory to evolve, without retraining the video generator.
+<h1 align="center">TetherMem</h1>
 
-This repository provides a complete public inference workflow built on
-[LongLive-RAG](https://github.com/qixinhu11/LongLive-RAG):
+<p align="center">
+  <strong>Tether the Subject, Release the Scene</strong><br />
+  Query-Aware Memory Routing for Long-Horizon Autoregressive Video Generation
+</p>
 
-```text
-text prompt
-  -> LongLive-RAG variant A reference
-  -> automatic SAM2 subject selection and tracking
-  -> mask quality gate
-  -> TetherMem variant H generation
-  -> matched A/H diagnostics
-```
+<p align="center">
+  <a href="https://lichen1015.github.io/tethermem/"><img src="https://img.shields.io/badge/Project-Page-2786ff?style=flat-square&labelColor=06101a" alt="Project page" /></a>
+  <img src="https://img.shields.io/badge/arXiv-2026%20preprint-b31b1b?style=flat-square" alt="2026 arXiv preprint" />
+  <img src="https://img.shields.io/badge/Training--free-Inference--time-40dfff?style=flat-square&labelColor=06101a" alt="Training-free inference" />
+  <img src="https://img.shields.io/badge/Backbone-Wan2.1--T2V--1.3B-8b73ff?style=flat-square&labelColor=06101a" alt="Wan2.1 T2V 1.3B" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2ee6a6?style=flat-square&labelColor=06101a" alt="MIT license" /></a>
+</p>
 
-After the one-time installation and model download, a new prompt is processed
-end to end with one command. Users do not need to run LongLive-RAG separately,
-prepare a mask manually, or invoke SAM2 as an independent stage.
+<p align="center">
+  <a href="#method-at-a-glance">Method</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#required-models">Models</a> ·
+  <a href="https://lichen1015.github.io/tethermem/#demo">Video demos</a> ·
+  <a href="#citation">Citation</a>
+</p>
 
-## Highlights
+TetherMem is a **training-free, inference-time memory router** for long-horizon
+autoregressive video generation. It keeps identity-bearing history available to
+subject queries while allowing scene queries to favor recent background states.
+The video generator, retrieval encoder, and all released checkpoints remain
+frozen.
 
-- **One-command inference:** reference generation, subject-mask construction,
-  TetherMem generation, and diagnostics are combined in one entrypoint.
-- **Training-free routing:** TetherMem changes retrieved-memory attention at
-  inference time and does not train or fine-tune the generator.
-- **Automatic subject masks:** SAM2 proposes and tracks a centered main subject;
-  an explicit box can be supplied for difficult scenes.
-- **Matched comparison:** variant A and TetherMem variant H share the same
-  prompt, seed, backbone, configuration, and machine.
-- **Clean release:** model weights, generated videos, private evaluations,
-  credentials, and local paths are not included in Git.
+| Frozen generator | Query-aware memory | One-command reproduction |
+| :---: | :---: | :---: |
+| No fine-tuning or LoRA | Subject and scene queries read history differently | Reference -> SAM2 masks -> TetherMem -> diagnostics |
 
-## Method
+## Method at a glance
 
-LongLive-RAG retrieves historical latent frames and inserts their keys and
-values between the attention sink and the local causal window. TetherMem changes
-only the retrieved-memory self-attention path:
+<p align="center">
+  <img src="assets/tethermem-method-overview.png" alt="End-to-end TetherMem architecture" width="100%" />
+</p>
 
-1. Subject and background queries are routed separately.
-2. Every retrieved frame uses its own tracked subject mask.
-3. Subject memory remains strongly anchored.
-4. Old background memory is gradually released with a configurable floor.
+Long-video memory has two competing jobs: preserving a subject requires
+long-range evidence, while scene progression requires the model to release stale
+background states. TetherMem resolves the conflict inside attention:
 
-The public default is the final TetherMem-v2 `H` variant. The matched
-LongLive-RAG full-memory baseline is variant `A`. The default stack uses:
+1. **Regional routing** separates subject and background reads using a
+   time-aligned subject track.
+2. **Recency routing** keeps identity memory open while shifting scene queries
+   toward newer background states.
+3. **Normalized routing** applies the positive prior inside softmax, preserving
+   the attention budget rather than adding an unnormalized residual.
 
-- `Wan-AI/Wan2.1-T2V-1.3B`
-- `causal_forcing.pt`
-- `ae_latent_mem.pt`
-- SAM2 Hiera-L (`sam2_hiera_large.pt`)
-- no LoRA adapter
+<p align="center">
+  <img src="assets/tethermem-memory-routing.png" alt="Frame-level memory selection compared with TetherMem query-conditioned routing" width="100%" />
+</p>
 
-Implementation details are in [`tethermem/routing.py`](tethermem/routing.py)
-and [`configs/tethermem.yaml`](configs/tethermem.yaml).
+The public default is the final TetherMem-v2 **variant H**. Variant **A** is the
+matched LongLive-RAG full-memory reference. The routing implementation is in
+[`tethermem/routing.py`](tethermem/routing.py), with the canonical configuration
+in [`configs/tethermem.yaml`](configs/tethermem.yaml).
+
+## Training-free by design
+
+Reproducing TetherMem requires released model weights, but it does **not**
+require a TetherMem training stage:
+
+- no generator fine-tuning;
+- no TetherMem LoRA adapter;
+- no optimizer or backward pass during inference;
+- no retraining of the released retrieval autoencoder.
+
+The `ae/` training utilities are retained from LongLive-RAG for research and
+inspection. They are not used by the standard TetherMem pipeline.
 
 ## Quick start
 
 Run all commands from the repository root.
 
-### Requirements
+### 1. Create the environment
 
-- Linux with an NVIDIA CUDA GPU
-- Python 3.10
-- PyTorch 2.6.0 and torchvision 0.21.0
-- CUDA 12.4
-- 48 GB GPU memory recommended
-- 64 GB system memory recommended
-- at least 45 GB free disk space; 65–80 GB is safer when download caches are
-  stored separately
-
-The validated full run used one NVIDIA M403. Other recent CUDA GPUs may work,
-but output is not guaranteed to be bit-identical across hardware or software
-stacks.
-
-### 1. Install the environment
+The validated stack uses Linux, Python 3.10, CUDA 12.4, PyTorch 2.6.0, and
+torchvision 0.21.0. A 48 GB CUDA GPU and 64 GB of system memory are recommended
+for the default long-horizon run.
 
 ```bash
 python3.10 -m venv .venv
@@ -87,7 +94,7 @@ python -m pip install torch==2.6.0 torchvision==0.21.0 \
 python -m pip install -r requirements.txt
 ```
 
-Install the pinned SAM2 source once:
+Install the pinned SAM2 source used by the automatic subject-mask pipeline:
 
 ```bash
 mkdir -p external
@@ -96,28 +103,43 @@ git -C external/sam2 checkout 2b90b9f5ceec907a1c18123530e92e794ad901a4
 python -m pip install -e external/sam2
 ```
 
-### 2. Download the public models
+### 2. Download the models
 
 ```bash
 bash scripts/download_models.sh
 bash scripts/download_sam2.sh
 ```
 
-The default layout is created automatically:
+The two scripts download only the standard inference assets listed below. Set
+`MODEL_ROOT=/path/to/models` before running them to use a shared model directory.
+
+## Required models
+
+| Component | Required asset | Official source | Default local path |
+| --- | --- | --- | --- |
+| Video foundation model | complete Wan2.1-T2V-1.3B repository | [Wan-AI/Wan2.1-T2V-1.3B](https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B/tree/37ec512624d61f7aa208f7ea8140a131f93afc9a) | `models/wan_models/Wan2.1-T2V-1.3B/` |
+| Frozen AR generator | `checkpoints/causal_forcing.pt` | [qixinhu11/LongLive-RAG](https://huggingface.co/qixinhu11/LongLive-RAG/tree/aaafe325726e0204ada9d1f019356fde97e08c2e) | `models/longlive_rag/checkpoints/causal_forcing.pt` |
+| Retrieval encoder | `checkpoints/ae_latent_mem.pt` | [qixinhu11/LongLive-RAG](https://huggingface.co/qixinhu11/LongLive-RAG/tree/aaafe325726e0204ada9d1f019356fde97e08c2e) | `models/longlive_rag/checkpoints/ae_latent_mem.pt` |
+| Subject tracking | SAM2 Hiera-L (`sam2_hiera_large.pt`) | [official SAM2 checkpoint](https://dl.fbaipublicfiles.com/segment_anything_2/072824/sam2_hiera_large.pt) | `models/sam2/sam2_hiera_large.pt` |
+
+The standard full pipeline is approximately **24.5 GB**. It does not use
+`self_forcing.pt`, `longlive_base.pt`, `longlive_lora.pt`, prompt lists, or the
+LongLive-RAG toy latent dataset. Those assets belong to optional upstream
+baseline and AE-development workflows. Exact revisions, file sizes, and license
+notes are recorded in [`docs/MODELS.md`](docs/MODELS.md).
+
+Expected layout:
 
 ```text
 models/
 ├── wan_models/Wan2.1-T2V-1.3B/
 ├── longlive_rag/checkpoints/
-├── longlive_rag/toydatasets/
+│   ├── causal_forcing.pt
+│   └── ae_latent_mem.pt
 └── sam2/sam2_hiera_large.pt
 ```
 
-The complete download is approximately 39.2 GB. Model revisions, individual
-files, licenses, disk estimates, dry-run commands, and custom `MODEL_ROOT`
-usage are documented in [`docs/MODELS.md`](docs/MODELS.md).
-
-### 3. Run a new prompt
+### 3. Generate a matched pair
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python scripts/run_tethermem_pipeline.py \
@@ -127,44 +149,18 @@ CUDA_VISIBLE_DEVICES=0 python scripts/run_tethermem_pipeline.py \
   --output-dir outputs/teapot
 ```
 
-That single command automatically:
+This one command runs the complete public workflow:
 
-1. generates the matched LongLive-RAG variant A reference;
-2. finds a first-frame SAM2 subject candidate;
-3. tracks the subject through the reference video;
-4. validates mask coverage and tracker stability;
-5. generates TetherMem variant H;
-6. writes the matched A/H diagnostics and run summary.
+```text
+LongLive-RAG variant A reference
+  -> automatic SAM2 subject selection and tracking
+  -> mask-quality check
+  -> TetherMem variant H generation
+  -> matched A/H diagnostics
+```
 
-No intermediate command or manual directory change is required.
-
-## Outputs
-
-The example above writes everything below `outputs/teapot/`:
-
-| Output | Description |
-| --- | --- |
-| `reference_longlive_rag_a.mp4` | matched LongLive-RAG variant A reference |
-| `auto_subject_overlay.png` | automatically selected first-frame subject |
-| `subject_box.json` | selection method and first-frame box |
-| `subject_pixel_mask.npy` | decoded-frame SAM2 mask |
-| `subject_patch.npy` | spatial mask consumed by TetherMem |
-| `subject_mask.json` | tracking and mask-quality statistics |
-| `sam2_overlays/` | early, middle, and late mask previews |
-| `tethermem_h.mp4` | final TetherMem variant H video |
-| `pair_diagnostics.json` | bounded technical A/H comparison |
-| `pipeline_summary.json` | complete pipeline status and artifact paths |
-
-Generated outputs are ignored by Git.
-
-## Subject selection
-
-The default selector is class-agnostic and center-biased. It is designed for a
-prompt with one clearly visible main subject near the image center. Always
-inspect `auto_subject_overlay.png` and the images under `sam2_overlays/`.
-
-For an off-center subject or a scene with several plausible objects, keep the
-same one-command pipeline and provide the intended first-frame box:
+For an off-center subject or a scene with several plausible subjects, provide
+the intended first-frame box while keeping the same pipeline:
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python scripts/run_tethermem_pipeline.py \
@@ -175,112 +171,101 @@ CUDA_VISIBLE_DEVICES=0 python scripts/run_tethermem_pipeline.py \
   --output-dir outputs/cyclist
 ```
 
-Only the automatic first-frame selection is replaced. Reference generation,
-SAM2 tracking, the quality gate, TetherMem inference, and diagnostics remain
-automatic.
+## Outputs
 
-## Fast validation
+The pipeline writes the matched videos and the mask/routing diagnostics below
+the chosen output directory:
 
-Validate paths and arguments without loading models or using a GPU:
+| Output | Description |
+| --- | --- |
+| `reference_longlive_rag_a.mp4` | matched LongLive-RAG full-memory reference |
+| `tethermem_h.mp4` | TetherMem variant H result |
+| `auto_subject_overlay.png` | selected first-frame subject |
+| `sam2_overlays/` | early, middle, and late tracking previews |
+| `subject_patch.npy` | patch-space subject mask consumed by TetherMem |
+| `subject_mask.json` | tracking and mask statistics |
+| `pair_diagnostics.json` | matched A/H technical diagnostics |
+| `pipeline_summary.json` | commands, status, and artifact paths |
+
+See the [project page](https://lichen1015.github.io/tethermem/#demo) for
+side-by-side long-horizon videos and the full paper visualizations.
+
+## Validation
+
+Check paths and arguments without loading a model:
 
 ```bash
 python scripts/run_tethermem_pipeline.py \
   --validate-only \
-  --prompt "A centered red teapot." \
   --frames 21 \
   --output-dir outputs/plan_check
 ```
 
-Install the development dependencies and run the CPU test suite with:
+Check that the standard inference weights are present:
+
+```bash
+python scripts/inference_tethermem.py \
+  --validate-only \
+  --require-models \
+  --variant A \
+  --frames 21
+```
+
+Run the CPU test suite with:
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-For a short real-model pipeline smoke, change the normal command to
-`--frames 21`. Frame counts must be divisible by three, and 21 is the minimum
-that reaches eligible retrieved history under the default configuration.
-
-## Verified public run
-
-The complete automatic workflow was verified on 2026-08-18 with the public
-models and one centered teapot prompt:
-
-| Stage | Result |
-| --- | --- |
-| variant A reference | 120 latent frames, 474 decoded frames, 832×480, 16 fps |
-| automatic selection | 19 SAM2 candidates; selected box `[179,85,653,414]` |
-| SAM2 tracking | 474/474 frames tracked, no held frames, consecutive IoU 0.9905 |
-| TetherMem H | 474 decoded nonblank frames, 34 retrieval events, all 30 patched attention modules exercised |
-| tests | 16 passed in the clean release and extracted release ZIP |
-
-This verifies the end-to-end execution path. Pixel diagnostics do not establish
-perceptual quality, and this single example does not guarantee correct automatic
-selection for arbitrary multi-subject prompts.
-
 ## Repository layout
 
 ```text
-configs/                       canonical inference configuration
-pipeline/                      modified causal inference pipeline
-tethermem/                     TetherMem masks and routing implementation
+configs/                       canonical inference configurations
+pipeline/                      autoregressive inference pipeline
+tethermem/                     mask handling and query-aware routing
 scripts/run_tethermem_pipeline.py
                                recommended end-to-end entrypoint
 scripts/inference_tethermem.py component-level A/H inference
-scripts/download_models.sh     pinned LongLive-RAG and Wan downloader
-scripts/download_sam2.sh       matching SAM2 checkpoint downloader
-ae/                            upstream retrieval-AE training utilities
+scripts/download_models.sh     pinned minimal inference-weight downloader
+scripts/download_sam2.sh       matching SAM2 Hiera-L downloader
+ae/                            optional upstream retrieval-AE utilities
 utils/, wan/                   LongLive-RAG and Wan support code
-tests/                         CPU contract and CLI tests
-docs/MODELS.md                 public assets, revisions, sizes, and licenses
-REPRODUCIBILITY.md             detailed method and reproduction boundaries
-AUDIT_REPORT.md                release audit and verification record
+tests/                         CPU contracts and CLI tests
+docs/MODELS.md                 model sources, revisions, sizes, and licenses
+REPRODUCIBILITY.md             frozen settings and reproduction details
 ```
 
-Normal users should start with `scripts/run_tethermem_pipeline.py`. The
-component scripts and training utilities are retained for inspection and
-advanced development; they are not required for the standard TetherMem
-inference workflow.
-
-## Scope and limitations
-
-- TetherMem routing is inference-only. The included AE training utilities are
-  inherited from LongLive-RAG and are not part of the normal workflow.
-- Automatic selection is not open-vocabulary grounding. Use `--box` when the
-  center-subject prior selects the wrong object.
-- A syntactically valid or temporally smooth mask does not prove semantic
-  correctness; inspect the saved overlays.
-- Exact videos may differ across GPU models, PyTorch/CUDA versions, and
-  attention kernels. Compare A and H on the same machine.
-- Private prompts, blind-evaluation mappings, human annotations, original
-  experiment videos, and model weights are intentionally excluded.
-- The repository reproduces public inference and matched new A/H runs; it does
-  not recreate the excluded private evaluation table.
-
-Detailed boundaries and the frozen experimental behavior are recorded in
-[`REPRODUCIBILITY.md`](REPRODUCIBILITY.md). Release checks are recorded in
-[`AUDIT_REPORT.md`](AUDIT_REPORT.md).
+For implementation details and evaluation boundaries, see
+[`REPRODUCIBILITY.md`](REPRODUCIBILITY.md). Third-party source and model notices
+are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Acknowledgements
 
-We thank the following open-source projects for providing the foundations used
-by this implementation:
-
-- [LongLive-RAG](https://github.com/qixinhu11/LongLive-RAG)
-- [LongLive](https://github.com/NVlabs/LongLive)
-- [Self-Forcing](https://github.com/guandeh17/Self-Forcing)
-- [Causal-Forcing](https://github.com/thu-ml/Causal-Forcing)
-- [Wan2.1](https://github.com/Wan-Video/Wan2.1)
-- [SAM2](https://github.com/facebookresearch/sam2)
-- [FramePack](https://github.com/lllyasviel/FramePack)
-
-See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for retained source and
-license notices.
+TetherMem builds on
+[LongLive-RAG](https://github.com/qixinhu11/LongLive-RAG),
+[LongLive](https://github.com/NVlabs/LongLive),
+[Causal-Forcing](https://github.com/thu-ml/Causal-Forcing),
+[Wan2.1](https://github.com/Wan-Video/Wan2.1), and
+[SAM2](https://github.com/facebookresearch/sam2).
 
 ## License
 
 TetherMem's original contributions are released under the
-[MIT License](LICENSE). Third-party-derived source, downloaded models, and
-external repositories remain subject to their respective licenses; see
-[Third-party notices](THIRD_PARTY_NOTICES.md).
+[MIT License](LICENSE). Third-party-derived source and downloaded models remain
+subject to their upstream licenses; see
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+## Citation
+
+If TetherMem is useful in your work, please cite the 2026 arXiv preprint. The
+arXiv identifier will be added after posting.
+
+```bibtex
+@article{li2026tethermem,
+  title  = {Tether the Subject, Release the Scene: Query-Aware Memory Routing for Long-Horizon Autoregressive Video Generation},
+  author = {Li, Chen and Zhang, Peng and Zhou, Hanyu and Zuo, Jialong and Wang, Fei and Zhou, Daiguo and Sang, Nong and Gao, Changxin},
+  year   = {2026},
+  note   = {arXiv preprint}
+}
+```

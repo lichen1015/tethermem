@@ -87,6 +87,9 @@ def test_download_script_dry_run_is_noninteractive(tmp_path: Path) -> None:
     )
     assert "Wan-AI/Wan2.1-T2V-1.3B" in result.stdout
     assert "qixinhu11/LongLive-RAG" in result.stdout
+    assert "checkpoints/causal_forcing.pt" in result.stdout
+    assert "checkpoints/ae_latent_mem.pt" in result.stdout
+    assert "toydatasets" not in result.stdout
     assert "--token" not in result.stdout
 
 
