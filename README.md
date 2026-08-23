@@ -234,11 +234,28 @@ utils/, wan/                   LongLive-RAG and Wan support code
 tests/                         CPU contracts and CLI tests
 docs/MODELS.md                 model sources, revisions, sizes, and licenses
 REPRODUCIBILITY.md             frozen settings and reproduction details
+page/                          static project page and paper demos
+.github/workflows/deploy-pages.yml
+                               GitHub Pages deployment
 ```
 
 For implementation details and evaluation boundaries, see
 [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md). Third-party source and model notices
 are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+### Project page maintenance
+
+The project page is plain static HTML in [`page/`](page/). Preview it locally
+from the repository root with:
+
+```bash
+python -m http.server 8000 --directory page
+```
+
+Pushing `main` publishes that directory to
+[`lichen1015.github.io/tethermem`](https://lichen1015.github.io/tethermem/)
+through the Pages workflow. Page assets use relative paths so the same files
+work locally and under the repository URL.
 
 ## Acknowledgements
 

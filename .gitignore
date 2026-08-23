@@ -44,6 +44,7 @@ logs/
 *.log
 *.mp4
 *.mov
+!page/assets/videos/*.mp4
 *.npy
 *.npz
 
