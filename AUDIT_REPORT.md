@@ -150,11 +150,11 @@ The clean repository includes only:
 
 - the required modified `ae/`, `pipeline/`, `utils/`, and `wan/` source;
 - selected LongLive-RAG configs and corpus/AE training entrypoints;
-- the frozen TetherMem A-H routing implementation;
-- a portable single-prompt A/H inference CLI;
+- the frozen TetherMem routing implementation;
+- a portable single-prompt reference/TetherMem inference CLI;
 - automatic center-subject SAM2 selection, generic explicit-box tracking, and a
   clearly labeled synthetic smoke mask generator;
-- a one-command A -> SAM2 -> H orchestration entrypoint with a tracking-quality
+- a one-command reference -> SAM2 -> TetherMem orchestration entrypoint with a tracking-quality
   gate and paired diagnostics;
 - focused tests;
 - public model downloader;
@@ -207,14 +207,14 @@ Static acceptance used independent clones under `/tmp`, the required repository
 Python executable, and committed source rather than untracked files. The
 automatic orchestration is committed as `d487f94`. Its GPU run used the same
 script content immediately before that commit, on top of source revision
-`4aeda84`; the child A/H metadata therefore records the base revision.
+`4aeda84`; the child run metadata therefore records the base revision.
 
 | Check | Result |
 | --- | --- |
 | `pip install -r requirements-dev.txt` from fresh clone | passed; exact release dependencies resolved with the repository Python |
 | Python `compileall` | passed for `ae`, `pipeline`, `utils`, `wan`, `tethermem`, `scripts`, and `generate_latent.py` |
 | Import check | passed for AE, pipeline, Wan, routing, masks, paths, and atomic I/O |
-| Config parse | passed; canonical model is Wan 1.3B and default variant is H |
+| Config parse | passed; canonical model is Wan 1.3B and default mode is TetherMem |
 | Unit/CLI tests | 16 passed; two non-failing SWIG deprecation warnings |
 | Existing tests | all tests present in the clean repository passed |
 | Downloader dry-runs | passed with a model-root path containing spaces; pinned repositories, revisions, include patterns, and matching SAM2 Hiera-L URL were preserved |
@@ -226,14 +226,14 @@ script content immediately before that commit, on top of source revision
 | GPU device/node/driver visibility | passed: one NVIDIA M403, driver 570.124.06, 143771 MiB |
 | PyTorch CUDA allocation | passed with PyTorch 2.6.0+cu124 and CUDA runtime 12.4 |
 | cuDNN-disabled bf16 CUDA `Conv3d` | passed |
-| Real short-video model smoke | passed on NVIDIA M403: H variant, 21 latent frames, 81 decoded frames at 832x480/16 fps, 10.92 s; one retrieval event; 30 patched layers, hook counts 5..5 |
-| Automatic 21-frame full-pipeline smoke | passed: A generation, automatic box `[179,82,650,426]`, SAM2 tracking 81/81 with IoU 0.9932, quality gate, H generation, and paired diagnostics |
-| Canonical reference generation | passed: variant A, 120 latent frames, 474 fully decoded 832x480 frames at 16 fps, 34 retrieval events, 163.24 s |
+| Real short-video model smoke | passed on NVIDIA M403: TetherMem, 21 latent frames, 81 decoded frames at 832x480/16 fps, 10.92 s; one retrieval event; 30 patched layers, hook counts 5..5 |
+| Automatic 21-frame full-pipeline smoke | passed: reference generation, automatic box `[179,82,650,426]`, SAM2 tracking 81/81 with IoU 0.9932, quality gate, TetherMem generation, and paired diagnostics |
+| Canonical reference generation | passed: LongLive-RAG reference, 120 latent frames, 474 fully decoded 832x480 frames at 16 fps, 34 retrieval events, 163.24 s |
 | Real SAM2 mask extraction | passed with Hiera-L and explicit teapot box: 474/474 tracked, zero held frames, mean area 0.2844, consecutive IoU 0.9904; early/middle/late overlays visually accepted |
-| Canonical TetherMem generation | passed: variant H with real SAM2 mask, 120 latent frames, 474 fully decoded nonblank frames, 34 retrieval events, 30 patched modules with hook counts 170..170, 206.76 s |
-| A/H paired technical diagnostics | passed: matching count/rate/shape and normalized mean absolute pixel difference 0.1331; no perceptual-quality claim |
-| Automatic 120-frame full pipeline | passed: A in 161.77 s; automatic box `[179,85,653,414]`; SAM2 474/474, no held frames, IoU 0.9905; H in 280.70 s with 34 retrieval events and routing hooks 170..170; paired pixel difference 0.1132 |
-| Automatic visual review | passed for this prompt: selector plus early/middle/late mask overlays covered the teapot; H frames 0, 237, and 473 were visible and retained the intended subject |
+| Canonical TetherMem generation | passed with a real SAM2 mask, 120 latent frames, 474 fully decoded nonblank frames, 34 retrieval events, 30 patched modules with hook counts 170..170, 206.76 s |
+| Paired technical diagnostics | passed: matching count/rate/shape and normalized mean absolute pixel difference 0.1331; no perceptual-quality claim |
+| Automatic 120-frame full pipeline | passed: reference in 161.77 s; automatic box `[179,85,653,414]`; SAM2 474/474, no held frames, IoU 0.9905; TetherMem in 280.70 s with 34 retrieval events and routing hooks 170..170; paired pixel difference 0.1132 |
+| Automatic visual review | passed for this prompt: selector plus early/middle/late mask overlays covered the teapot; TetherMem frames 0, 237, and 473 were visible and retained the intended subject |
 | Full latent-corpus generation and AE training | not executed; these are expensive workflows, not static acceptance checks |
 | Workspace exact-format secret/DSN/private-key scan | passed; no match |
 | Full new-history exact-format secret/DSN/private-key scan | passed; no match |
@@ -263,17 +263,17 @@ failed its routing assertion because `recent_exclude=5` left no eligible
 history frame. The portable validator and README now require 21 frames for the
 default routing smoke. A subsequent 21-frame run exposed a PyAV float-rate
 compatibility issue; `materialize_video` now passes an explicit rational frame
-rate. The final 21-frame run passed the CUDA preflight, model load, H routing,
+rate. The final 21-frame run passed the CUDA preflight, model load, TetherMem routing,
 atomic MP4 write, and PyAV decode. The generated MP4 and smoke metadata remain
 under ignored `outputs/` and are excluded from Git and the release ZIP.
 
 The canonical follow-up used the same public checkpoints and prompt for both
-generations. Variant A first produced the real reference video. SAM2 commit
+generations. LongLive-RAG first produced the real reference video. SAM2 commit
 `2b90b9f5ceec907a1c18123530e92e794ad901a4` and the matching public
 `sam2_hiera_large.pt` checkpoint tracked a manually inspected first-frame box.
 Its optional connected-components extension was unavailable, so upstream
 hole-filling post-processing was skipped; the base tracker completed and the
-three saved overlays showed a coherent teapot mask. Variant H then consumed the
+three saved overlays showed a coherent teapot mask. TetherMem then consumed the
 resulting `[474,30,52]` mask and completed all routing checks. Both final MP4s
 decoded end to end. These generated artifacts are ignored and excluded from
 the release archive.
@@ -281,7 +281,7 @@ the release archive.
 The later automatic run exercised the new wrapper without a supplied box. SAM2
 automatic mask generation produced 19 first-frame candidates and the
 class-agnostic center-subject prior chose the complete teapot. Tracking passed
-the configured 95% tracked / 5% held quality gate, and H plus diagnostics ran
+the configured 95% tracked / 5% held quality gate, and TetherMem plus diagnostics ran
 without manual stage commands. This proves automation for the documented
 centered single-subject prompt; it does not prove semantic target selection for
 arbitrary off-center or multi-subject prompts. The wrapper retains `--box` and
@@ -290,8 +290,8 @@ re-anchor overrides for those cases.
 ## Reproducibility classification
 
 The source, model resolver, config, downloaders, automatic selector, mask
-contract, one-command wrapper, CPU entry checks, full variant A reference, real
-SAM2 track, and full variant H output correspond. The documented public teapot
+contract, one-command wrapper, CPU entry checks, full LongLive-RAG reference,
+real SAM2 track, and full TetherMem output correspond. The documented public teapot
 workflow is therefore automatic canonical-inference verified. Full AE
 retraining, semantic selection for arbitrary prompts, perceptual superiority,
 cross-GPU bit-exact output, and the original private evaluation table remain

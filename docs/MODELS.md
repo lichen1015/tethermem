@@ -7,7 +7,7 @@ construction path in `utils/wan_wrapper.py`, the canonical TetherMem config,
 the local generation driver, and the public LongLive-RAG configs. The choice is
 not inferred from a directory name.
 
-The default TetherMem-v2 run uses:
+The default TetherMem run uses:
 
 - Wan base model: `Wan-AI/Wan2.1-T2V-1.3B`
 - AR generator: `checkpoints/causal_forcing.pt`

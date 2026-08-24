@@ -29,8 +29,8 @@ def test_validate_only_cli_needs_no_models(tmp_path: Path) -> None:
             sys.executable,
             "scripts/inference_tethermem.py",
             "--validate-only",
-            "--variant",
-            "H",
+            "--mode",
+            "tethermem",
             "--frames",
             "21",
             "--mask",
@@ -46,6 +46,29 @@ def test_validate_only_cli_needs_no_models(tmp_path: Path) -> None:
     assert "Configuration valid" in result.stdout
 
 
+def test_baseline_mode_needs_no_subject_mask(tmp_path: Path) -> None:
+    environment = os.environ.copy()
+    environment["MODEL_ROOT"] = str(tmp_path / "models")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/inference_tethermem.py",
+            "--validate-only",
+            "--mode",
+            "baseline",
+            "--frames",
+            "21",
+        ],
+        cwd=REPO_ROOT,
+        env=environment,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "mode=baseline" in result.stdout
+
+
 def test_validate_only_rejects_smoke_without_eligible_history(tmp_path: Path) -> None:
     mask_path = tmp_path / "short-mask.npy"
     np.save(mask_path, np.ones((18, 30, 52), dtype=np.uint8), allow_pickle=False)
@@ -56,8 +79,8 @@ def test_validate_only_rejects_smoke_without_eligible_history(tmp_path: Path) ->
             sys.executable,
             "scripts/inference_tethermem.py",
             "--validate-only",
-            "--variant",
-            "H",
+            "--mode",
+            "tethermem",
             "--frames",
             "18",
             "--mask",

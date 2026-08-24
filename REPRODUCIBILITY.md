@@ -2,9 +2,9 @@
 
 ## Scope
 
-This repository reproduces the public TetherMem-v2 execution path: the locally
+This repository reproduces the public TetherMem execution path: the locally
 modified LongLive-RAG/Wan source, frozen routing patch, portable model layout,
-canonical config, subject-mask tooling, and matched A/H commands.
+canonical config, subject-mask tooling, and matched reference/TetherMem commands.
 
 It does not contain the private or blind evaluation inputs used in the original
 experiment directory. Exact private prompt assignments, pair mappings, human
@@ -15,17 +15,15 @@ videos were deliberately excluded. Consequently:
   using automatic SAM2 selection and tracking;
 - an explicit first-frame box can override automatic selection for a known
   off-center subject while retaining the rest of the one-command workflow;
-- a same-machine full-memory A versus TetherMem H comparison can be reproduced;
+- a same-machine LongLive-RAG versus TetherMem comparison can be reproduced;
 - the original private evaluation table cannot be regenerated from this Git
   repository alone;
 - no excluded result or metric is reconstructed or claimed.
 
-## Frozen method identity
+## Method identity
 
-The canonical method is variant `H` in `tethermem/routing.py`, taken from the
-final generation iteration rather than the later diagnostics-only analysis
-copy. The later analysis report states that its forward behavior was unchanged,
-but the release uses the generation-time source directly.
+The canonical method is TetherMem as implemented in `tethermem/routing.py` and
+configured by `configs/tethermem.yaml`.
 
 Canonical model and routing settings:
 
@@ -48,7 +46,7 @@ Canonical model and routing settings:
 
 The complete machine-readable config is `configs/tethermem.yaml`.
 
-The minimum default H routing smoke is 21 latent frames, not 18: the 12-frame
+The minimum default TetherMem routing smoke is 21 latent frames, not 18: the 12-frame
 local window plus `recent_exclude=5` otherwise leaves no eligible historical
 frame for retrieval. The validator computes this threshold from the config and
 rejects a shorter run instead of silently exercising only local attention.
@@ -63,14 +61,14 @@ Do not commit downloaded assets.
 ### 2. Run the automatic workflow
 
 Use `scripts/run_tethermem_pipeline.py` with the intended prompt, seed, frame
-count, and output directory. It generates variant A, chooses a first-frame SAM2
+count, and output directory. It generates the LongLive-RAG reference, chooses a first-frame SAM2
 candidate with the center-subject prior, tracks that candidate, applies the mask
-quality gate, generates variant H, and writes paired diagnostics. No separate
+quality gate, generates TetherMem, and writes paired diagnostics. No separate
 RAG-generation or mask-extraction command is required.
 
-Variant A is the full-memory LongLive-RAG baseline and applies no TetherMem
-routing weights. The wrapper passes only its tracked mask to H; reference-video
-pixels are not conditioning input to H.
+The reference mode applies no TetherMem routing weights. The wrapper passes only
+the tracked mask to TetherMem; reference-video pixels are not conditioning input
+to TetherMem.
 
 ### 3. Review automatic selection and tracking
 
@@ -85,16 +83,15 @@ dilation. If SAM2 drops the track, the default hold-last-mask fallback is
 recorded in metadata. A high fallback count is a reason to reject or re-anchor
 the mask, not proof of a successful track.
 
-### 4. Check matched A and H generations
+### 4. Check matched reference and TetherMem generations
 
 The wrapper uses identical prompt text, seed, frame count, config, model files,
-GPU, and software environment for A and H. Variant A generates the reference
-without needing a mask and serves as the matched baseline. Variant H consumes
-the tracked SAM2 mask. Use a distinct output directory for every prompt, seed,
-or config.
+GPU, and software environment for both outputs. LongLive-RAG generates the
+reference without needing a mask; TetherMem consumes the tracked SAM2 mask. Use
+a distinct output directory for every prompt, seed, or config.
 
 The launcher records runtime versions and GPU identity before model loading,
-runs a real CUDA allocation and bf16 `Conv3d`, then verifies that H routing was
+runs a real CUDA allocation and bf16 `Conv3d`, then verifies that TetherMem routing was
 called in every patched attention layer. It writes completion metadata only
 after decoding the final MP4.
 
@@ -124,9 +121,9 @@ driver. This repository preserves that behavior because silently changing it
 would define a different method.
 
 The mapping from retrieval pool index to global latent frame is also a
-first-order approximation based on eviction order. Spatial per-frame masks fix
-the dominant v1 error of labeling every retrieved frame with the current query
-layout, but they are not pixel-perfect temporal correspondence.
+first-order approximation based on eviction order. Spatial per-frame masks
+avoid labeling every retrieved frame with the current query layout, but they
+are not pixel-perfect temporal correspondence.
 
 ## Synthetic mask boundary
 
@@ -167,7 +164,7 @@ stack. It does not guarantee bit-exact video across:
 - different checkpoint revisions;
 - a changed mask or SAM2 version.
 
-Use same-machine A/H pairs for method comparisons. Record all deviations from
+Use same-machine LongLive-RAG/TetherMem pairs for method comparisons. Record all deviations from
 the canonical config.
 
 ## Output integrity
@@ -210,11 +207,11 @@ CUDA 12.4. This was not a config-only check:
 
 | Stage | Result |
 | --- | --- |
-| full-memory reference A | completed in 161.77 s; 120 latent frames; 474 fully decoded 832x480 frames at 16 fps; 34 retrieval events |
+| LongLive-RAG reference | completed in 161.77 s; 120 latent frames; 474 fully decoded 832x480 frames at 16 fps; 34 retrieval events |
 | automatic selection | SAM2 AMG returned 19 candidates; the center-subject prior selected `(179,85,653,414)`; the retained overlay covered the complete teapot |
 | automatic SAM2 tracking | patch shape `[474,30,52]`; tracked fraction 1.0; zero held frames; mean pixel area 0.2838; consecutive IoU 0.9905 |
 | mask review | automatic selection and early, middle, and late tracking overlays were directly inspected; the teapot remained covered without obvious subject loss or background leakage |
-| canonical TetherMem H | completed in 280.70 s; 120 latent frames; 474 fully decoded nonblank 832x480 frames at 16 fps; 34 retrieval events; all 30 patched modules recorded 170 routing calls |
+| canonical TetherMem | completed in 280.70 s; 120 latent frames; 474 fully decoded nonblank 832x480 frames at 16 fps; 34 retrieval events; all 30 patched modules recorded 170 routing calls |
 | final-video review | decoded frames 0, 237, and 473 were directly inspected; all were visible and retained the intended red teapot |
 | paired diagnostics | both videos had matching frame count, shape, and rate; normalized mean absolute pixel difference was 0.1132; no perceptual-quality claim was made |
 
@@ -224,14 +221,14 @@ base tracker completed and the real overlays passed review. Generated media,
 masks, and metadata remain in the ignored `outputs/` tree and are not release
 fixtures.
 
-The separate one-command 21-latent-frame automatic smoke generated A, selected
+The separate one-command 21-latent-frame automatic smoke generated the reference, selected
 box `(179,82,650,426)`, tracked 81/81 decoded frames with consecutive IoU
-0.9932, passed its mask gate, and completed H plus paired diagnostics. The
-earlier direct H code smoke completed in 10.92 seconds, recorded one retrieval
+0.9932, passed its mask gate, and completed TetherMem plus paired diagnostics. The
+earlier direct TetherMem code smoke completed in 10.92 seconds, recorded one retrieval
 event, and exercised all 30 patched attention modules five times each.
 
 These results classify one public 120-latent-frame automatic reference -> SAM2
--> H path as canonical-inference verified. They do not establish semantic
+-> TetherMem path as canonical-inference verified. They do not establish semantic
 selection for arbitrary prompts, perceptual superiority, checkpoint retraining,
 or scientific reproduction of the excluded private evaluation protocol.
 
@@ -242,7 +239,7 @@ not claimed by this clean release process:
 
 - full latent-corpus generation;
 - retrieval AE retraining to the published checkpoint quality;
-- SAM2 tracking and H generation for prompts or boxes other than the documented
+- SAM2 tracking and TetherMem generation for prompts or boxes other than the documented
   public teapot example;
 - the original private/blind evaluation table;
 - cross-GPU bit-exact output.

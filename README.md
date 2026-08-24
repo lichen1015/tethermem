@@ -51,7 +51,7 @@ TetherMem fine-tuning, LoRA, optimizer, or backward pass.
 
 | Frozen generator | Query-aware memory | Public reproduction |
 | :---: | :---: | :---: |
-| Wan2.1-T2V-1.3B + LongLive-RAG | Subject and scene queries read history differently | Reference A → SAM2 track → TetherMem H → diagnostics |
+| Wan2.1-T2V-1.3B + LongLive-RAG | Subject and scene queries read history differently | LongLive-RAG reference → SAM2 track → TetherMem |
 
 ## Paper overview
 
@@ -72,10 +72,8 @@ stale backgrounds and follow newer scene states.
 every query. TetherMem keeps the same retrieved memory budget but routes subject
 and scene queries differently inside attention.
 
-The released method is TetherMem-v2 **variant H**. Variant **A** is the matched
-LongLive-RAG full-memory reference. The core routing implementation is
-[`tethermem/routing.py`](tethermem/routing.py); the frozen release configuration is
-[`configs/tethermem.yaml`](configs/tethermem.yaml).
+The public implementation is **TetherMem**. It keeps LongLive-RAG available as
+the matched reference mode and applies TetherMem routing by default.
 
 ### Results at a glance
 
@@ -91,8 +89,8 @@ Table 1, matched 30-second videos, paper figures, and qualitative trajectories.
 
 ## Reproduce TetherMem
 
-The standard public path reproduces a matched LongLive-RAG **A** reference and
-TetherMem **H** result from one prompt and seed. It automatically selects and
+The standard public path reproduces a matched LongLive-RAG reference and
+TetherMem result from one prompt and seed. It automatically selects and
 tracks the main subject with SAM2, checks the track, and writes both videos plus
 diagnostics.
 
@@ -130,7 +128,7 @@ python -m pip install torch==2.6.0 torchvision==0.21.0 \
 python -m pip install -r requirements.txt
 ```
 
-Install the pinned SAM2 source used by automatic subject selection and tracking:
+Install SAM2 for automatic subject selection and tracking:
 
 ```bash
 mkdir -p external
@@ -160,12 +158,12 @@ directory. The same value must be present when running inference.
 
 ## Required models
 
-| Component | Exact public asset | Pinned revision | Default local path |
+| Component | Required asset | Download | Place under |
 | --- | --- | --- | --- |
-| Video foundation model | [Wan-AI/Wan2.1-T2V-1.3B](https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B) | `37ec512624d61f7aa208f7ea8140a131f93afc9a` | `models/wan_models/Wan2.1-T2V-1.3B/` |
-| Frozen AR generator | [LongLive-RAG `causal_forcing.pt`](https://huggingface.co/qixinhu11/LongLive-RAG) | `aaafe325726e0204ada9d1f019356fde97e08c2e` | `models/longlive_rag/checkpoints/causal_forcing.pt` |
-| Retrieval encoder | [LongLive-RAG `ae_latent_mem.pt`](https://huggingface.co/qixinhu11/LongLive-RAG) | `aaafe325726e0204ada9d1f019356fde97e08c2e` | `models/longlive_rag/checkpoints/ae_latent_mem.pt` |
-| Subject tracking | [SAM2 Hiera-L checkpoint](https://dl.fbaipublicfiles.com/segment_anything_2/072824/sam2_hiera_large.pt) | official `072824` asset | `models/sam2/sam2_hiera_large.pt` |
+| Video foundation model | Wan2.1-T2V-1.3B | [Hugging Face repository](https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B) | `models/wan_models/Wan2.1-T2V-1.3B/` |
+| Frozen AR generator | `causal_forcing.pt` | [Download checkpoint](https://huggingface.co/qixinhu11/LongLive-RAG/resolve/main/checkpoints/causal_forcing.pt?download=true) | `models/longlive_rag/checkpoints/causal_forcing.pt` |
+| Retrieval encoder | `ae_latent_mem.pt` | [Download checkpoint](https://huggingface.co/qixinhu11/LongLive-RAG/resolve/main/checkpoints/ae_latent_mem.pt?download=true) | `models/longlive_rag/checkpoints/ae_latent_mem.pt` |
+| Subject tracking | `sam2_hiera_large.pt` | [Download checkpoint](https://dl.fbaipublicfiles.com/segment_anything_2/072824/sam2_hiera_large.pt) | `models/sam2/sam2_hiera_large.pt` |
 
 Expected layout:
 
@@ -180,8 +178,8 @@ models/
 
 Only these inference assets are downloaded. The standard path does not use
 `self_forcing.pt`, `longlive_base.pt`, `longlive_lora.pt`, prompt lists, or the
-LongLive-RAG toy latent dataset. Sizes, licenses, and exact upstream snapshots
-are documented in [`docs/MODELS.md`](docs/MODELS.md).
+LongLive-RAG toy latent dataset. Sizes and licenses are documented in
+[`docs/MODELS.md`](docs/MODELS.md).
 
 ### 4. Validate the command before loading models
 
@@ -199,11 +197,11 @@ retrieval encoder are present:
 python scripts/inference_tethermem.py \
   --validate-only \
   --require-models \
-  --variant A \
+  --mode baseline \
   --frames 21
 ```
 
-### 5. Run the complete A → SAM2 → H pipeline
+### 5. Run the complete pipeline
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python scripts/run_tethermem_pipeline.py \
@@ -216,11 +214,11 @@ CUDA_VISIBLE_DEVICES=0 python scripts/run_tethermem_pipeline.py \
 The command executes:
 
 ```text
-LongLive-RAG variant A reference
+LongLive-RAG reference
   → automatic first-frame subject selection
   → SAM2 video tracking and mask-quality check
-  → TetherMem variant H with the same prompt and seed
-  → matched A/H diagnostics
+  → TetherMem with the same prompt and seed
+  → matched diagnostics
 ```
 
 For an off-center subject or a scene with several plausible subjects, provide
@@ -239,13 +237,13 @@ CUDA_VISIBLE_DEVICES=0 python scripts/run_tethermem_pipeline.py \
 
 | Output | Description |
 | --- | --- |
-| `reference_longlive_rag_a.mp4` | matched LongLive-RAG full-memory reference |
-| `tethermem_h.mp4` | TetherMem variant H result |
+| `reference_longlive_rag.mp4` | matched LongLive-RAG reference |
+| `tethermem.mp4` | TetherMem result |
 | `auto_subject_overlay.png` | automatically selected first-frame subject |
 | `sam2_overlays/` | early, middle, and late tracking previews |
 | `subject_patch.npy` | patch-space subject mask consumed by TetherMem |
 | `subject_mask.json` | tracking and mask statistics |
-| `pair_diagnostics.json` | matched A/H technical diagnostics |
+| `pair_diagnostics.json` | matched technical diagnostics |
 | `pipeline_summary.json` | commands, runtime state, status, and artifact paths |
 
 ### Run the tests
@@ -255,43 +253,16 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-## Implementation map
-
-| Path | Role |
-| --- | --- |
-| [`tethermem/routing.py`](tethermem/routing.py) | query-conditioned regional and recency routing |
-| [`configs/tethermem.yaml`](configs/tethermem.yaml) | canonical variant-H inference configuration |
-| [`pipeline/`](pipeline/) | autoregressive generation pipeline and routing hooks |
-| [`scripts/run_tethermem_pipeline.py`](scripts/run_tethermem_pipeline.py) | recommended end-to-end reproduction entrypoint |
-| [`scripts/inference_tethermem.py`](scripts/inference_tethermem.py) | component-level A/H generation and model preflight |
-| [`scripts/download_models.sh`](scripts/download_models.sh) | pinned Wan and LongLive-RAG downloader |
-| [`scripts/download_sam2.sh`](scripts/download_sam2.sh) | SAM2 Hiera-L checkpoint downloader |
-| [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) | frozen settings and verified public run |
-| [`docs/MODELS.md`](docs/MODELS.md) | model revisions, sizes, layout, and licenses |
-
-## Repository layout
-
-```text
-tethermem/                     TetherMem routing implementation
-configs/                       canonical inference configurations
-pipeline/                      autoregressive generation pipeline
-scripts/                       download, inference, tracking, and evaluation CLIs
-ae/                            optional upstream retrieval-AE research utilities
-utils/, wan/                   LongLive-RAG and Wan support code
-tests/                         CPU contracts and CLI tests
-assets/                        README paper figures and banner
-page/                          static project page and matched video demos
-docs/                          model and release documentation
-```
-
 ## Acknowledgements
 
-TetherMem builds on
+We thank the authors and maintainers of
 [LongLive-RAG](https://github.com/qixinhu11/LongLive-RAG),
 [LongLive](https://github.com/NVlabs/LongLive),
 [Causal-Forcing](https://github.com/thu-ml/Causal-Forcing),
 [Wan2.1](https://github.com/Wan-Video/Wan2.1), and
-[SAM2](https://github.com/facebookresearch/sam2).
+[SAM2](https://github.com/facebookresearch/sam2) for releasing the code, models,
+and research foundations that make this project possible. TetherMem is built on
+these contributions.
 
 ## License
 

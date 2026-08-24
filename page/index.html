@@ -411,14 +411,19 @@
       <section class="demos" id="demo"><div class="shell">
         <div class="heading"><p class="eyebrow">See the effect first</p><h2>Watch the trajectory—not only the last frame.</h2><p>Four matched 30-second comparisons expose distinct long-horizon behaviors. Each case is pre-aligned into one side-by-side video, so a single playback control moves both methods through the same moment.</p></div>
         <div class="demoNav" role="tablist" aria-label="Choose a qualitative comparison">
-          <button class="demoTab" type="button" role="tab" id="tab-p07" aria-selected="true" aria-controls="demo-p07" data-demo-target="demo-p07"><span>01 · PROGRESSION</span><strong>Flower market</strong></button>
-          <button class="demoTab" type="button" role="tab" id="tab-p01" aria-selected="false" aria-controls="demo-p01" data-demo-target="demo-p01"><span>02 · STABILITY</span><strong>Fisherman harbor</strong></button>
-          <button class="demoTab" type="button" role="tab" id="tab-p03" aria-selected="false" aria-controls="demo-p03" data-demo-target="demo-p03"><span>03 · IDENTITY</span><strong>Dog in park</strong></button>
-          <button class="demoTab" type="button" role="tab" id="tab-p04" aria-selected="false" aria-controls="demo-p04" data-demo-target="demo-p04"><span>04 · TRANSFER</span><strong>Tokyo woman</strong></button>
+          <button class="demoTab" type="button" role="tab" id="tab-p04" aria-selected="true" aria-controls="demo-p04" data-demo-target="demo-p04"><span>01 · TRANSFER</span><strong>Tokyo woman</strong></button>
+          <button class="demoTab" type="button" role="tab" id="tab-p07" aria-selected="false" aria-controls="demo-p07" data-demo-target="demo-p07"><span>02 · PROGRESSION</span><strong>Flower market</strong></button>
+          <button class="demoTab" type="button" role="tab" id="tab-p01" aria-selected="false" aria-controls="demo-p01" data-demo-target="demo-p01"><span>03 · STABILITY</span><strong>Fisherman harbor</strong></button>
+          <button class="demoTab" type="button" role="tab" id="tab-p03" aria-selected="false" aria-controls="demo-p03" data-demo-target="demo-p03"><span>04 · IDENTITY</span><strong>Dog in park</strong></button>
         </div>
 
         <div class="demoStack" data-reveal>
-          <article class="demo isActive" id="demo-p07" role="tabpanel" aria-labelledby="tab-p07">
+          <article class="demo isActive" id="demo-p04" role="tabpanel" aria-labelledby="tab-p04">
+            <div class="demoCopy"><p class="eyebrow">30 seconds · P04 cross-stack</p><h3>TetherMem transfers to the Deep-Forcing attention stack.</h3><p>This matched comparison isolates the routing intervention on Deep-Forcing. The outputs remain close overall, demonstrating cross-stack compatibility.</p></div>
+            <figure class="comparisonFrame"><div class="comparisonVideo"><video controls playsinline preload="metadata" poster="assets/videos/p04-deep-forcing-comparison-poster.jpg"><source src="assets/videos/p04-deep-forcing-comparison.mp4" type="video/mp4" /></video><span class="label baseline">Deep-Forcing</span><span class="label tm">Deep-Forcing + TetherMem</span></div><figcaption><span>Left · Deep-Forcing baseline, seed 639693304</span><span>Right · same prompt, seed, and 30-second duration</span></figcaption></figure>
+          </article>
+
+          <article class="demo" id="demo-p07" role="tabpanel" aria-labelledby="tab-p07" hidden>
             <div class="demoCopy"><p class="eyebrow">30 seconds · P07 flower vendor</p><h3>A sideways track should leave the opening composition.</h3><p>Rolling-Forcing stays close to the opening flower stall. TetherMem reveals new stalls, pedestrians, and street context while keeping the vendor identifiable.</p></div>
             <figure class="comparisonFrame"><div class="comparisonVideo"><video controls playsinline preload="metadata" poster="assets/videos/p07-comparison-poster.jpg"><source src="assets/videos/p07-comparison.mp4" type="video/mp4" /></video><span class="label baseline">Rolling-Forcing</span><span class="label tm">TetherMem</span></div><figcaption><span>Left · opening composition remains dominant</span><span>Right · same P07 prompt and seed, with sustained scene progression</span></figcaption></figure>
           </article>
@@ -431,11 +436,6 @@
           <article class="demo" id="demo-p03" role="tabpanel" aria-labelledby="tab-p03" hidden>
             <div class="demoCopy"><p class="eyebrow">30 seconds · P03 dog in park</p><h3>Keep the dog identifiable as the park unfolds.</h3><p>This matched static-camera case separates subject continuity from uncontrolled scale drift. TetherMem preserves the dog while introducing new, coherent park context.</p></div>
             <figure class="comparisonFrame"><div class="comparisonVideo"><video controls playsinline preload="metadata" poster="assets/videos/p03-comparison-poster.jpg"><source src="assets/videos/p03-comparison.mp4" type="video/mp4" /></video><span class="label baseline">CausVid</span><span class="label tm">TetherMem</span></div><figcaption><span>Left · subject scale and framing drift over time</span><span>Right · same P03 prompt and seed, with stable identity and new context</span></figcaption></figure>
-          </article>
-
-          <article class="demo" id="demo-p04" role="tabpanel" aria-labelledby="tab-p04" hidden>
-            <div class="demoCopy"><p class="eyebrow">30 seconds · P04 cross-stack</p><h3>TetherMem transfers to the Deep-Forcing attention stack.</h3><p>This matched comparison isolates the routing intervention on Deep-Forcing. The outputs remain close overall, demonstrating cross-stack compatibility.</p></div>
-            <figure class="comparisonFrame"><div class="comparisonVideo"><video controls playsinline preload="metadata" poster="assets/videos/p04-deep-forcing-comparison-poster.jpg"><source src="assets/videos/p04-deep-forcing-comparison.mp4" type="video/mp4" /></video><span class="label baseline">Deep-Forcing</span><span class="label tm">Deep-Forcing + TetherMem</span></div><figcaption><span>Left · Deep-Forcing baseline, seed 639693304</span><span>Right · same prompt, seed, and 30-second duration</span></figcaption></figure>
           </article>
         </div>
       </div></section>

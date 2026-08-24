@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable single-prompt inference for LongLive-RAG and TetherMem variants."""
+"""Portable single-prompt inference for LongLive-RAG and TetherMem."""
 
 from __future__ import annotations
 
@@ -28,10 +28,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--prompt", help="Text prompt for a single generated video")
     parser.add_argument("--mask", type=Path, help="Subject mask .npy with shape [T,30,52]")
     parser.add_argument(
-        "--variant",
-        choices=tuple("ABCDEFGH"),
-        default="H",
-        help="A is full-memory baseline; H is final TetherMem-v2",
+        "--mode",
+        choices=("baseline", "tethermem"),
+        default="tethermem",
+        help="Generate the LongLive-RAG reference or apply TetherMem routing",
     )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--frames", type=int, help="Override latent output-frame count")
@@ -68,7 +68,7 @@ def load_config(args: argparse.Namespace):
     if args.frames is not None:
         config.num_output_frames = args.frames
     config.seed = args.seed
-    config.variant = args.variant
+    config.routing_mode = args.mode
     config.sam2_mask_path = str(args.mask) if args.mask is not None else None
     config.region_factorize = True
     config.routing_diag_active = args.routing_diagnostics
@@ -119,7 +119,7 @@ def validate_inputs(
         raise ValueError(
             f"frames must be positive and divisible by block size {block_size}: {frames}"
         )
-    if args.variant != "A":
+    if args.mode == "tethermem":
         minimum_frames = minimum_routing_frames(config)
         if minimum_frames is not None and frames < minimum_frames:
             recent_exclude = int(config.model_kwargs.recent_exclude)
@@ -132,8 +132,8 @@ def validate_inputs(
             )
     if not args.validate_only and not args.prompt:
         raise ValueError("--prompt is required for generation")
-    if args.variant != "A" and args.mask is None:
-        raise ValueError(f"--mask is required for routing variant {args.variant}")
+    if args.mode == "tethermem" and args.mask is None:
+        raise ValueError("--mask is required in tethermem mode")
 
     mask_shape = None
     if args.mask is not None:
@@ -148,7 +148,7 @@ def validate_inputs(
         formatted = "\n".join(f"  - {path}" for path in missing)
         raise FileNotFoundError(f"required model files are missing:\n{formatted}")
     return {
-        "variant": args.variant,
+        "mode": args.mode,
         "frames": frames,
         "block_size": block_size,
         "local_attention_size": local_window,
@@ -187,7 +187,7 @@ def runtime_record(args: argparse.Namespace, config: Any, torch: Any) -> dict[st
         "generator_checkpoint": str(config.generator_ckpt),
         "retrieval_ae_checkpoint": str(config.model_kwargs.ae_ckpt),
         "output": str(args.output),
-        "variant": args.variant,
+        "mode": args.mode,
         "seed": args.seed,
         "latent_frames": int(config.num_output_frames),
         "source_revision": source_revision(),
@@ -336,7 +336,7 @@ def run_generation(args: argparse.Namespace, config: Any) -> dict[str, Any]:
         int(getattr(module, "_selective_call_count", 0))
         for module in attention_modules
     ]
-    if args.variant != "A" and min(hook_counts) <= 0:
+    if args.mode == "tethermem" and min(hook_counts) <= 0:
         raise RuntimeError("generation completed without exercising TetherMem routing")
 
     pixel_video = rearrange(video[0], "t c h w -> t h w c")
@@ -366,7 +366,7 @@ def main() -> int:
     if args.validate_only:
         print(
             "Configuration valid: "
-            f"variant={validation['variant']} frames={validation['frames']} "
+            f"mode={validation['mode']} frames={validation['frames']} "
             f"models={validation['model_files_present']}/{validation['model_files_expected']}"
         )
         if validation["missing_model_files"]:
@@ -404,7 +404,7 @@ def main() -> int:
             "status": "completed",
             "output": str(args.output),
             "config": str(args.config),
-            "variant": args.variant,
+            "mode": args.mode,
             "seed": args.seed,
             "latent_frames": result["latent_frames"],
             "decode": result["decode"],

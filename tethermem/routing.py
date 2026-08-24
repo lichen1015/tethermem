@@ -1,23 +1,8 @@
-"""
-8-ARM ROUTING PATCH for LongLive-RAG (Wan2.1-T2V-1.3B).
+"""Query-conditioned TetherMem routing for LongLive-RAG attention.
 
-variant attr {A,B,C,D,E,F,G,H} read from config.variant, set on every patched module.
-
-- A (FullMem): target_avg=1.0 -> weight=1.0 everywhere -> no-op. Standard attention.
-- B (Current TetherMem): V-only scaling (subj=1.0, bg=ctx_w). Standard attention.
-- C (Identity Anchor Only): B + force-include 3 earliest pool entries; anchor bg K/V
-  zeroed; recent frames keep B's V-only gating. Standard attention (NO renorm).
-- D (Routing Repair Only): B's retrieval; SDPA renorm O=softmax(QK^T/sqrt(d)+log(w))*V
-  with V UNMODULATED; log(w) added to LOGITS via attn_mask.
-- E (Anchor + Routing Repair): C's anchor + D's SDPA renorm combined.
-- F (R2 Subject-Query-Only Routing): D's bias on subject-queries only; bg-queries no bias.
-  V UNMODULATED; split-query SDPA (2 calls). TILED key mask.
-- G (R3 Region-Aware Query-Key Routing): F + per-frame key masks + bg-queries down-weight
-  subj-mem. V UNMODULATED; 2 SDPAs (subj-q vs bg-q, each with own K_total bias).
-- H (R4 Region+Age-Aware Routing): G + age-aware bg-mem decay (decay_linear) on bg-queries.
-  Subject-queries identical to G (no age decay). AGE_MAX = cpu_k_list_len capped 120.
-
-Scope: LongLive-RAG retrieved-memory attention only (CausalWanSelfAttention).
+The public implementation exposes two modes: ``baseline`` keeps the retrieved
+memory attention unchanged, while ``tethermem`` applies regional and recency
+routing to the same memory budget.
 """
 
 import math
@@ -52,7 +37,7 @@ def build_memory_subject_mask(
     *,
     per_frame,
 ):
-    """Build the historical key labels used by R3/R4 routing."""
+    """Build subject/background labels for retrieved memory tokens."""
     query_flat = query_subject_mask.reshape(-1).astype(bool)
     if not per_frame:
         return np.tile(query_flat, k_sel_eff)
@@ -131,7 +116,7 @@ def _compute_routing_diagnostics(
     subj_q_mask_bool, mem_subj_keymask,
     sink_tokens, mem_token_count, local_token_count,
     frame_seqlen, num_new_frames,
-    device, head_dim, variant, ctx_w, r,
+    device, head_dim, routing_mode, ctx_w, r,
 ):
     """
     Read-only routing-mechanism diagnostics.  Computes 8 attention-mass fractions
@@ -231,7 +216,7 @@ def _compute_routing_diagnostics(
 def _compute_fisher_diagnostics(
     roped_query, k_cat, v_cat, log_w_cat, sink_tokens, k_sel_eff,
     frame_seqlen, num_new_frames, subj, h_patches, w_patches,
-    device, head_dim, anchor_count, variant, cpu_k_list_len,
+    device, head_dim, anchor_count, routing_mode, cpu_k_list_len,
     anchor_pool_indices, ctx_w, r, memory_token_count,
 ):
     """
@@ -395,9 +380,7 @@ def _selective_forward(
     memory_indices=None,
 ):
     """
-    CausalWanSelfAttention.forward with 5-arm variant dispatch.
-    Byte-identical to _arms_forward structure; only the SELECTIVE block + attention
-    call differ by variant.
+    CausalWanSelfAttention.forward with optional TetherMem routing.
     """
     b, s, n, d = *x.shape[:2], self.num_heads, self.head_dim
     if cache_start is None:
@@ -468,8 +451,7 @@ def _selective_forward(
         cache_update_info = None
         is_recompute = current_end <= kv_cache["global_end_index"].item() and current_start > 0
 
-        # Variant + anchor defaults (scoped to entire inference path)
-        variant = getattr(self, "variant", "B")
+        routing_mode = getattr(self, "routing_mode", "tethermem")
         anchor_count = 0
         anchor_pool_indices = []
         effective_indices_list = None
@@ -601,30 +583,12 @@ def _selective_forward(
                     k_sel_orig = memory_indices.shape[1]
                     device = q.device
 
-                    # --- Anchor frame expansion (C, E) ---
                     anchor_count = 0
                     anchor_pool_indices = []
-                    effective_indices_list = []
-                    if variant in ('C', 'E'):
-                        anchor_count = min(3, cpu_k_list_len)
-                        anchor_pool_indices = list(range(anchor_count))
-                        for bi in range(b):
-                            orig = memory_indices[bi].tolist()
-                            new_idx = []
-                            seen = set()
-                            for a in anchor_pool_indices:
-                                if a not in seen:
-                                    new_idx.append(a)
-                                    seen.add(a)
-                            for x_idx in orig:
-                                if x_idx not in seen:
-                                    new_idx.append(x_idx)
-                                    seen.add(x_idx)
-                            effective_indices_list.append(new_idx)
-                        k_sel_eff = len(effective_indices_list[0]) if effective_indices_list else k_sel_orig
-                    else:
-                        effective_indices_list = [memory_indices[bi].tolist() for bi in range(b)]
-                        k_sel_eff = k_sel_orig
+                    effective_indices_list = [
+                        memory_indices[bi].tolist() for bi in range(b)
+                    ]
+                    k_sel_eff = k_sel_orig
 
                     # Build k_mem_unroped and v_mem from effective indices
                     k_mem_unroped_list = []
@@ -645,7 +609,7 @@ def _selective_forward(
                         relative_frame_indices=torch.zeros(k_sel_eff, dtype=torch.long, device=device)
                     ).type_as(v)
 
-            # ================== SELECTIVE spatial release (variant dispatch) ==================
+            # Build the query and memory region labels used by TetherMem.
             if getattr(self, "region_factorize", False) and k_mem is not None and v_mem is not None \
                     and getattr(self, "_sam2_masks", None) is not None:
                 h_patches = int(grid_sizes[0, 1].item())
@@ -663,68 +627,10 @@ def _selective_forward(
                 target_avg = float(getattr(self, "target_avg", 0.25))
                 ctx_w = solve_context_weight(r, anchor_w, target_avg)
                 subj1d = subj.reshape(-1).astype(np.float32)  # [h*w]
-
-                if variant == 'A':
-                    # FullMemory: no-op (weight=1.0 everywhere)
-                    # v_mem untouched; standard attention
-                    pass
-
-                elif variant == 'B':
-                    # Current TetherMem: V-only scaling
-                    w_np = subj1d * (anchor_w - ctx_w) + ctx_w  # subj=anchor_w, bg=ctx_w
-                    w_np = np.tile(w_np, k_sel_eff)
-                    weight = torch.from_numpy(w_np).to(device=v_mem.device, dtype=v_mem.dtype)
-                    weight = weight.view(1, -1, 1, 1).expand(b, -1, 1, 1)
-                    v_mem = v_mem * weight
-
-                elif variant in ('C', 'E'):
-                    # Identity Anchor (C) or Anchor + Routing Repair (E)
-                    anchor_tokens_n = anchor_count * frame_seqlen
-                    recent_tokens_n = (k_sel_eff - anchor_count) * frame_seqlen
-
-                    # Anchor frames: subj K/V unchanged, bg K=0 AND V=0
-                    if anchor_count > 0:
-                        subj_flat_anchor = subj1d  # [frame_seqlen]
-                        # Per-token mask: subj=1.0, bg=0.0
-                        anchor_spatial = np.tile(subj_flat_anchor, anchor_count)  # [anchor_tokens_n]
-                        anchor_spatial_t = torch.from_numpy(anchor_spatial).to(device=v_mem.device, dtype=v_mem.dtype)
-                        anchor_spatial_t = anchor_spatial_t.view(1, -1, 1, 1)
-
-                        # Apply to both K and V (anchor bg -> 0)
-                        k_mem_unroped_slice = k_mem_unroped[:, :anchor_tokens_n]
-                        k_mem_unroped[:, :anchor_tokens_n] = k_mem_unroped_slice * anchor_spatial_t
-                        v_mem[:, :anchor_tokens_n] = v_mem[:, :anchor_tokens_n] * anchor_spatial_t
-
-                    # Recent frames: B's V-only gating (subj=anchor_w, bg=ctx_w)
-                    if recent_tokens_n > 0:
-                        w_np_recent = subj1d * (anchor_w - ctx_w) + ctx_w
-                        w_np_recent = np.tile(w_np_recent, k_sel_eff - anchor_count)
-                        weight_recent = torch.from_numpy(w_np_recent).to(device=v_mem.device, dtype=v_mem.dtype)
-                        weight_recent = weight_recent.view(1, -1, 1, 1)
-                        v_mem[:, anchor_tokens_n:] = v_mem[:, anchor_tokens_n:] * weight_recent
-
-                    # Re-rope k_mem after K modification (anchor bg K zeroed)
-                    if anchor_count > 0:
-                        k_mem = block_relativistic_rope(
-                            k_mem_unroped,
-                            mem_grid_sizes, freqs,
-                            relative_frame_indices=torch.zeros(k_sel_eff, dtype=torch.long, device=device)
-                        ).type_as(v)
-
-                elif variant == 'D':
-                    # Routing Repair Only: compute weight for log_w (V NOT scaled)
-                    w_np = subj1d * (anchor_w - ctx_w) + ctx_w
-                    w_np = np.tile(w_np, k_sel_eff)
-                    # weight computed but NOT applied to v_mem
-                    # v_mem stays unmodulated
-
-                elif variant in ('F', 'G', 'H'):
-                    # Routing variants (R2/R3/R4): bias built at dispatch time from
-                    # ctx_w, subj1d, per-frame masks. V is UNMODULATED; no Q/K scaling.
-                    pass
-
-                self._selective_call_count = int(getattr(self, "_selective_call_count", 0)) + 1
-            # =============================================================
+                if routing_mode == "tethermem":
+                    self._selective_call_count = int(
+                        getattr(self, "_selective_call_count", 0)
+                    ) + 1
 
             k_parts = [k_sink]
             v_parts = [v_sink]
@@ -744,63 +650,30 @@ def _selective_forward(
             mem_token_count = k_mem.shape[1] if k_mem is not None else 0
             local_token_count = (k_local.shape[1] if (local_budget > 0 and local_start_for_window < local_end_index) else 0)
 
-            # ================== FISHER DIAGNOSTICS (read-only, before attention) ==================
+            # Read-only diagnostics collected before attention.
             _fdiag = getattr(self, "fisher_diag", None)
             _selective_ran = ('subj' in locals() and subj is not None)
 
-            # Compute log_w_cat_tensor for D/E (must be available for BOTH attention call AND diagnostics)
-            log_w_cat_tensor = None
-            if variant in ('D', 'E') and k_mem is not None and _selective_ran:
-                device_local = q.device
-                w_vec_parts = []
-                # Sink: w=1.0
-                w_vec_parts.append(torch.ones(sink_tokens, device=device_local, dtype=torch.float32))
-                # Memory: per-token weight
-                if variant == 'D':
-                    _w_np = subj1d * (anchor_w - ctx_w) + ctx_w
-                    _w_np = np.tile(_w_np, k_sel_eff)
-                    w_mem = torch.from_numpy(_w_np).to(device=device_local, dtype=torch.float32)
-                    w_vec_parts.append(w_mem)
-                elif variant == 'E':
-                    _a_tokens = anchor_count * frame_seqlen
-                    _r_tokens = (k_sel_eff - anchor_count) * frame_seqlen
-                    if _a_tokens > 0:
-                        subj_flat_a = subj1d.astype(np.float32)
-                        anchor_w_flat = np.tile(subj_flat_a, anchor_count)
-                        w_vec_parts.append(torch.from_numpy(anchor_w_flat).to(device=device_local, dtype=torch.float32))
-                    if _r_tokens > 0:
-                        _w_np_r = subj1d * (anchor_w - ctx_w) + ctx_w
-                        _w_np_r = np.tile(_w_np_r, k_sel_eff - anchor_count)
-                        w_vec_parts.append(torch.from_numpy(_w_np_r).to(device=device_local, dtype=torch.float32))
-                # Local: w=1.0
-                if local_token_count > 0:
-                    w_vec_parts.append(torch.ones(local_token_count, device=device_local, dtype=torch.float32))
-                w_cat_1d = torch.cat(w_vec_parts, dim=0)  # [K_total]
-                # log(w): handle w=0 safely -> log(1e-9) ≈ -20.7; clamp to -1e9 as safety net
-                log_w_1d = torch.log(w_cat_1d.clamp(min=1e-9))
-                log_w_1d = log_w_1d.clamp(min=-1e9)
-                log_w_cat_tensor = log_w_1d.view(1, 1, 1, -1)  # [1,1,1,K_total] for SDPA
-
-            # ================== SHARED DATA STRUCTURES (for routing diag + F/G/H bias/attention) ==================
+            # Shared query and memory labels for routing and diagnostics.
             subj_q_mask_bool = None
             mem_subj_keymask = None
             if _selective_ran:
                 # subject-query mask  [S_q = num_new_frames * frame_seqlen]
                 subj_q_mask_bool = np.tile(subj1d.astype(bool), num_new_frames)
 
-                # memory-key subject mask (variant-specific labelling)
+                # Each retrieved frame uses its own historical subject mask.
                 mem_subj_keymask = build_memory_subject_mask(
                     masks,
                     effective_indices_list,
                     k_sel_eff,
                     subj,
-                    per_frame=variant in ('G', 'H'),
+                    per_frame=True,
                 )
 
-            # ================== F/G/H BIAS CONSTRUCTION ==================
+            # TetherMem query-conditioned memory routing.
             bias_subj_t = None
             bias_bg_t = None
-            if variant in ('F', 'G', 'H') and k_mem is not None and _selective_ran and (
+            if routing_mode == "tethermem" and k_mem is not None and _selective_ran and (
                     mem_subj_keymask is not None):
                 device_local = q.device
                 log_ctxw_val = max(ctx_w, 1e-9)
@@ -814,76 +687,62 @@ def _selective_forward(
                 bg_mem_local_mask = ~mem_subj_keymask  # bool [mem_tokens]
                 bg_mem_abs_idx = np.where(bg_mem_local_mask)[0] + mem_start
 
-                if variant == 'F':
-                    # R2: bias_subj = log_ctxw on bg-mem; bias_bg = None
-                    if len(bg_mem_abs_idx) > 0:
-                        bg_mem_idx_t = torch.from_numpy(bg_mem_abs_idx).long().to(device_local)
-                        bias_subj_t[bg_mem_idx_t] = log_ctxw_t
-                    bias_bg_t = None
+                # Subject queries de-emphasize background memory.
+                if len(bg_mem_abs_idx) > 0:
+                    bg_mem_idx_t = torch.from_numpy(bg_mem_abs_idx).long().to(device_local)
+                    bias_subj_t[bg_mem_idx_t] = log_ctxw_t
 
-                elif variant in ('G', 'H'):
-                    # R3/R4: bias_subj = log_ctxw on bg-mem
-                    if len(bg_mem_abs_idx) > 0:
-                        bg_mem_idx_t = torch.from_numpy(bg_mem_abs_idx).long().to(device_local)
-                        bias_subj_t[bg_mem_idx_t] = log_ctxw_t
+                # Background queries de-emphasize subject memory.
+                bias_bg_t = torch.zeros(K_total_local, device=device_local, dtype=torch.float32)
+                subj_mem_abs_idx = np.where(mem_subj_keymask)[0] + mem_start
+                if len(subj_mem_abs_idx) > 0:
+                    subj_mem_idx_t = torch.from_numpy(subj_mem_abs_idx).long().to(device_local)
+                    bias_bg_t[subj_mem_idx_t] = log_ctxw_t
 
-                    # bias_bg = log_ctxw on subj-mem (bg not anchored by subject)
-                    bias_bg_t = torch.zeros(K_total_local, device=device_local, dtype=torch.float32)
-                    subj_mem_local_mask = mem_subj_keymask  # bool [mem_tokens]
-                    subj_mem_abs_idx = np.where(subj_mem_local_mask)[0] + mem_start
-                    if len(subj_mem_abs_idx) > 0:
-                        subj_mem_idx_t = torch.from_numpy(subj_mem_abs_idx).long().to(device_local)
-                        bias_bg_t[subj_mem_idx_t] = log_ctxw_t
+                # Recency decay prevents stale background memories from dominating.
+                # Pool index 0 is the oldest memory; larger indices are more recent.
+                age_max = max(min(cpu_k_list_len, 120), 1)
+                age_floor = float(getattr(self, "age_decay_floor", 0.05))
+                age_relative = bool(getattr(self, "age_relative", False))
+                all_pool = [effective_indices_list[bi_][j]
+                            for bi_ in range(b) for j in range(k_sel_eff)]
+                min_pool = min(all_pool) if all_pool else 0
+                max_pool = max(all_pool) if all_pool else 0
+                age_weights_list = []
 
-                    if variant == 'H':
-                        # R4: age-aware bg-mem decay for bg queries.
-                        # pool_idx 0 = OLDEST (stale); high pool_idx = RECENT.
-                        # Stale bg-mem DOWN-weighted, recent KEPT, to counter bg-freeze-toward-initial.
-                        #
-                        # age_relative (FIX for lateral scene-switch): normalize aw WITHIN the
-                        # retrieved set so the NEWEST retrieved frame always gets aw~=1.0. This
-                        # prevents the bg-mem crash when retrieval churns to all-stale frames
-                        # (MV08 block36: set [0..7] -> absolute aw all~0.05 -> bg_q->bg_mem
-                        #  crashes 0.057->0.006 -> local-only -> scene switch). Relative keeps
-                        # recent>stale preference when a mix is retrieved, but guarantees >=1
-                        # full-weight bg-mem frame so bg-queries never lose historical memory.
-                        AGE_MAX = max(min(cpu_k_list_len, 120), 1)
-                        age_floor = float(getattr(self, "age_decay_floor", 0.05))
-                        age_relative = bool(getattr(self, "age_relative", False))
-                        all_pool = [effective_indices_list[bi_][j]
-                                    for bi_ in range(b) for j in range(k_sel_eff)]
-                        min_pool = min(all_pool) if all_pool else 0
-                        max_pool = max(all_pool) if all_pool else 0
-                        age_weights_list = []
-                        # age_relative is PURELY PROTECTIVE: use relative (newest=1.0) ONLY when
-                        # the retrieved set is all-stale (max_pool/AGE_MAX < STALE_THRESH), which
-                        # is the bg-mem crash case (MV08 block36). Else absolute (= v2-orig,
-                        # NO behavior change on normal retrieval — avoids V12Q_L2 progressive_blur
-                        # regression that the always-relative variant caused).
-                        STALE_THRESH = 0.15
-                        use_relative = age_relative and (max_pool / float(AGE_MAX) < STALE_THRESH)
-                        for bi_ in range(b):
-                            for j in range(k_sel_eff):
-                                pool_idx = effective_indices_list[bi_][j]
-                                if use_relative:
-                                    denom = max(max_pool - min_pool, 1)
-                                    aw = max((pool_idx - min_pool) / float(denom), age_floor)
-                                else:
-                                    aw = max(pool_idx / AGE_MAX, age_floor)
-                                age_weights_list.append(np.full(frame_seqlen, aw, dtype=np.float32))
-                        age_weights_np = np.concatenate(age_weights_list)  # [mem_tokens]
-                        log_age = torch.log(torch.from_numpy(age_weights_np).clamp(min=1e-9)).clamp(min=-1e9)
-                        log_age = log_age.to(device=device_local, dtype=torch.float32)
-                        # Apply log_age to bg-mem keys in bias_bg
-                        if len(bg_mem_abs_idx) > 0:
-                            bg_mem_idx_t = torch.from_numpy(bg_mem_abs_idx).long().to(device_local)
-                            bg_mem_local_idx_t = torch.from_numpy(
-                                np.where(bg_mem_local_mask)[0]).long().to(device_local)
-                            bias_bg_t[bg_mem_idx_t] = log_age[bg_mem_local_idx_t]
-            # ===================================================================================================
+                # Relative decay is activated only when every retrieved memory is
+                # stale, guaranteeing that the newest item in that set stays usable.
+                stale_threshold = 0.15
+                use_relative = age_relative and (
+                    max_pool / float(age_max) < stale_threshold
+                )
+                for bi_ in range(b):
+                    for j in range(k_sel_eff):
+                        pool_idx = effective_indices_list[bi_][j]
+                        if use_relative:
+                            denom = max(max_pool - min_pool, 1)
+                            age_weight = max(
+                                (pool_idx - min_pool) / float(denom), age_floor
+                            )
+                        else:
+                            age_weight = max(pool_idx / age_max, age_floor)
+                        age_weights_list.append(
+                            np.full(frame_seqlen, age_weight, dtype=np.float32)
+                        )
+                age_weights_np = np.concatenate(age_weights_list)
+                log_age = torch.log(
+                    torch.from_numpy(age_weights_np).clamp(min=1e-9)
+                ).clamp(min=-1e9)
+                log_age = log_age.to(device=device_local, dtype=torch.float32)
+                if len(bg_mem_abs_idx) > 0:
+                    bg_mem_idx_t = torch.from_numpy(bg_mem_abs_idx).long().to(device_local)
+                    bg_mem_local_idx_t = torch.from_numpy(
+                        np.where(bg_mem_local_mask)[0]
+                    ).long().to(device_local)
+                    bias_bg_t[bg_mem_idx_t] = log_age[bg_mem_local_idx_t]
 
             # --- Diagnostics recording ---
-            if _fdiag is not None and _fdiag.get("active") and variant != 'A' \
+            if _fdiag is not None and _fdiag.get("active") and routing_mode == "tethermem" \
                     and k_mem is not None and memory_indices is not None and _selective_ran:
                 try:
                     earliest_frame = -1
@@ -896,7 +755,7 @@ def _selective_forward(
                         roped_query=roped_query,
                         k_cat=k_cat,
                         v_cat=v_cat,
-                        log_w_cat=log_w_cat_tensor,
+                        log_w_cat=None,
                         sink_tokens=sink_tokens,
                         k_sel_eff=k_sel_eff,
                         frame_seqlen=frame_seqlen,
@@ -907,7 +766,7 @@ def _selective_forward(
                         device=q.device,
                         head_dim=int(d),
                         anchor_count=anchor_count,
-                        variant=variant,
+                        routing_mode=routing_mode,
                         cpu_k_list_len=cpu_k_list_len,
                         anchor_pool_indices=anchor_pool_indices,
                         ctx_w=ctx_w,
@@ -920,7 +779,7 @@ def _selective_forward(
                         rec["q_global"] = int(q_global)
                         rec["k_sel"] = int(k_sel_eff)
                         rec["k_sel_orig"] = int(k_sel_orig)
-                        rec["variant"] = variant
+                        rec["mode"] = routing_mode
                         rec["earliest_retrieved_frame"] = int(earliest_frame)
                         rec["anchor_count"] = anchor_count
                         rec["anchor_available"] = bool(cpu_k_list_len >= 3)
@@ -930,7 +789,7 @@ def _selective_forward(
                     pass  # silent; diagnostics must not perturb generation
             # =====================================================================================
 
-            # ================== ROUTING-MECHANISM DIAGNOSTICS (read-only, all variants) ==================
+            # Read-only routing-mechanism diagnostics.
             _rdiag = getattr(self, "routing_diag", None)
             _rblk = int(current_start // (num_new_frames * frame_seqlen)) if (num_new_frames and frame_seqlen) else 0
             # SAMPLE the routing diag (every 4th layer x every 4th block) to bound overhead.
@@ -950,20 +809,8 @@ def _selective_forward(
                     and mem_subj_keymask is not None \
                     and _layer_ok and _blk_ok:
                 try:
-                    # Build diag bias tensors (may differ from attention biases for D/E)
-                    if variant in ('D', 'E'):
-                        if log_w_cat_tensor is not None:
-                            rdiag_bias_subj = log_w_cat_tensor[0, 0, 0]  # [K_total] from [1,1,1,K_total]
-                            rdiag_bias_bg = rdiag_bias_subj
-                        else:
-                            rdiag_bias_subj = None
-                            rdiag_bias_bg = None
-                    elif variant in ('F', 'G', 'H'):
-                        rdiag_bias_subj = bias_subj_t
-                        rdiag_bias_bg = bias_bg_t
-                    else:
-                        rdiag_bias_subj = None
-                        rdiag_bias_bg = None
+                    rdiag_bias_subj = bias_subj_t
+                    rdiag_bias_bg = bias_bg_t
 
                     rrec = _compute_routing_diagnostics(
                         roped_query=roped_query,
@@ -979,7 +826,7 @@ def _selective_forward(
                         num_new_frames=num_new_frames,
                         device=q.device,
                         head_dim=int(d),
-                        variant=variant,
+                        routing_mode=routing_mode,
                         ctx_w=ctx_w,
                         r=r,
                     )
@@ -990,7 +837,7 @@ def _selective_forward(
                         rrec["k_sel"] = int(k_sel_eff)
                         rrec["ctx_w"] = float(ctx_w)
                         rrec["r"] = float(r)
-                        rrec["variant"] = variant
+                        rrec["mode"] = routing_mode
                         rrec["K_total"] = int(k_cat.shape[1])
                         # retrieval set + age (pool_idx = temporal age; 0=oldest/stale)
                         if effective_indices_list is not None and len(effective_indices_list) > 0:
@@ -1011,27 +858,14 @@ def _selective_forward(
                     pass  # silent; diagnostics must not perturb generation
             # ==================================================================================================
 
-            # ================== ATTENTION CALL ==================
-            if variant in ('D', 'E') and log_w_cat_tensor is not None:
-                # SDPA path with additive log_w bias
-                q_sdpa = roped_query.transpose(1, 2).to(dtype=v.dtype)  # [B, N, s, d]
-                k_sdpa = k_cat.transpose(1, 2).to(dtype=v.dtype)        # [B, N, K, d]
-                v_sdpa = v_cat.transpose(1, 2).to(dtype=v.dtype)        # [B, N, K, d]
-                x = F.scaled_dot_product_attention(
-                    q_sdpa, k_sdpa, v_sdpa,
-                    attn_mask=log_w_cat_tensor.to(dtype=v.dtype),
-                )
-                x = x.transpose(1, 2).contiguous()
-            elif variant in ('F', 'G', 'H') and k_mem is not None and _selective_ran and (
+            # TetherMem splits subject/background queries to apply their key bias.
+            if routing_mode == "tethermem" and k_mem is not None and _selective_ran and (
                     subj_q_mask_bool is not None) and bias_subj_t is not None:
-                # Split-query SDPA: subject queries get bias_subj, bg queries get bias_bg.
-                # V is UNMODULATED; no Q/K scaling.
                 x = _split_query_sdpa(roped_query, k_cat, v_cat, subj_q_mask_bool,
                                        bias_subj_t, bias_bg_t, v.dtype)
             else:
-                # Standard attention (FA2 path) — A/B/C and no-mem path
+                # LongLive-RAG reference path, or a step without routed memory.
                 x = attention(roped_query, k_cat, v_cat)
-            # ====================================================
         else:
             window_start = max(0, local_end_index - self.max_attention_size)
             x = attention(
@@ -1053,23 +887,25 @@ def apply_selective_patch(pipeline, config):
     """
     Install _selective_forward on all CausalWanSelfAttention modules and load
     the SAM2 subject mask. Reads from config:
-      - variant (str, default 'B': A/B/C/D/E)
+      - routing_mode (str, default 'tethermem': baseline/tethermem)
       - anchor_weight (float, default 1.0)
       - target_avg (float, default 0.25)
       - selective_debug (bool, default False)
       - sam2_mask_path (str, path to npy [T,h,w] uint8 subject=1)
       - fisher_diag_active (bool, default False) -- enables diagnostics logger
     """
-    variant = getattr(config, "variant", "B")
-    if variant not in tuple("ABCDEFGH"):
-        raise ValueError(f"unsupported routing variant: {variant!r}")
-    print(f"[ROUTING patch] Installing _selective_forward variant={variant} on CausalWanSelfAttention")
+    routing_mode = getattr(config, "routing_mode", "tethermem")
+    if routing_mode not in {"baseline", "tethermem"}:
+        raise ValueError(f"unsupported routing mode: {routing_mode!r}")
+    print(
+        f"[ROUTING patch] Installing _selective_forward mode={routing_mode} "
+        "on CausalWanSelfAttention"
+    )
     CausalWanSelfAttention.forward = _selective_forward
 
     anchor_w = float(getattr(config, "anchor_weight", 1.0))
     target_avg = float(getattr(config, "target_avg", 0.25))
-    # For variant A: FullMemory -> target_avg=1.0, anchor_w=1.0 -> ctx_w=1.0 -> weight=1.0 everywhere
-    if variant == 'A':
+    if routing_mode == "baseline":
         target_avg = 1.0
     selective_debug = bool(getattr(config, "selective_debug", False))
     fisher_diag_active = bool(getattr(config, "fisher_diag_active", False))
@@ -1090,7 +926,7 @@ def apply_selective_patch(pipeline, config):
     for name, module in pipeline.generator.model.named_modules():
         if isinstance(module, CausalWanSelfAttention):
             module.region_factorize = True
-            module.variant = variant
+            module.routing_mode = routing_mode
             module.anchor_weight = anchor_w
             module.target_avg = target_avg
             module.selective_debug = selective_debug
@@ -1105,7 +941,7 @@ def apply_selective_patch(pipeline, config):
                 module._sam2_masks = masks
             count += 1
 
-    print(f"[ROUTING patch] patched {count} modules variant={variant} anchor={anchor_w} "
+    print(f"[ROUTING patch] patched {count} modules mode={routing_mode} anchor={anchor_w} "
           f"target_avg={target_avg} fisher_diag={'on' if fisher_diag_active else 'off'} "
           f"routing_diag={'on' if routing_diag_active else 'off'} "
           f"debug={selective_debug} mask={'on' if masks is not None else 'OFF'}")

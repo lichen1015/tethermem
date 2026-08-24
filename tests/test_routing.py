@@ -29,7 +29,7 @@ def test_per_frame_memory_mask_uses_retrieved_frame_labels() -> None:
     np.testing.assert_array_equal(result, expected)
 
 
-def test_tiled_memory_mask_matches_v1_behavior() -> None:
+def test_tiled_memory_mask_uses_current_query_labels() -> None:
     masks = np.zeros((3, 2, 2), dtype=np.uint8)
     query = np.array([[1, 0], [0, 1]], dtype=np.uint8)
     result = build_memory_subject_mask(

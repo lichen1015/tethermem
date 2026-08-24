@@ -1,4 +1,4 @@
-# Canonical TetherMem-v2 inference configuration.
+# Canonical TetherMem inference configuration.
 denoising_step_list: [1000, 750, 500, 250]
 warp_denoising_step: true
 num_frame_per_block: 3
@@ -22,8 +22,7 @@ model_kwargs:
 
 generator_ckpt: ${oc.env:MODEL_ROOT,models}/longlive_rag/checkpoints/causal_forcing.pt
 
-# A is the full-memory LongLive-RAG baseline; H is final TetherMem-v2.
-variant: H
+routing_mode: tethermem
 region_factorize: true
 anchor_weight: 1.0
 target_avg: 0.25

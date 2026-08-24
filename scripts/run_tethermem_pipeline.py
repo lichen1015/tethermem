@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the public TetherMem reference -> mask -> H pipeline in one command."""
+"""Run the public reference -> mask -> TetherMem pipeline in one command."""
 
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ from utils.io import atomic_json_dump
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Generate LongLive-RAG A, automatically select a SAM2 subject, "
-            "track its mask, and generate TetherMem H."
+            "Generate a LongLive-RAG reference, automatically select a SAM2 subject, "
+            "track its mask, and generate TetherMem."
         )
     )
     parser.add_argument("--prompt", help="Text prompt for the generated video")
@@ -90,7 +90,7 @@ def _stage(
 
 def _paths(output_dir: Path) -> dict[str, Path]:
     return {
-        "reference": output_dir / "reference_longlive_rag_a.mp4",
+        "reference": output_dir / "reference_longlive_rag.mp4",
         "box": output_dir / "subject_box.json",
         "box_overlay": output_dir / "auto_subject_overlay.png",
         "patch": output_dir / "subject_patch.npy",
@@ -98,7 +98,7 @@ def _paths(output_dir: Path) -> dict[str, Path]:
         "pixel_mask": output_dir / "subject_pixel_mask.npy",
         "mask_metadata": output_dir / "subject_mask.json",
         "overlay_dir": output_dir / "sam2_overlays",
-        "tethermem": output_dir / "tethermem_h.mp4",
+        "tethermem": output_dir / "tethermem.mp4",
         "pair": output_dir / "pair_diagnostics.json",
         "summary": output_dir / "pipeline_summary.json",
     }
@@ -110,7 +110,7 @@ def _validate_args(args: argparse.Namespace) -> None:
     if args.frames <= 0 or args.frames % 3:
         raise ValueError("--frames must be positive and divisible by 3")
     if args.frames < 21:
-        raise ValueError("TetherMem H requires at least 21 latent frames")
+        raise ValueError("TetherMem requires at least 21 latent frames")
     if not 0.0 <= args.min_tracked_fraction <= 1.0:
         raise ValueError("--min-tracked-fraction must be between 0 and 1")
     if not 0.0 <= args.max_held_fraction <= 1.0:
@@ -212,15 +212,15 @@ def main() -> int:
     if args.no_low_memory:
         base.append("--no-low-memory")
 
-    a_command = base + [
-        "--variant",
-        "A",
+    reference_command = base + [
+        "--mode",
+        "baseline",
         "--output",
         _relative_or_absolute(paths["reference"]),
     ]
     if args.overwrite:
-        a_command.append("--overwrite")
-    _stage("variant A reference generation", a_command, model_root=model_root)
+        reference_command.append("--overwrite")
+    _stage("LongLive-RAG reference generation", reference_command, model_root=model_root)
 
     if args.box is None:
         _stage(
@@ -288,20 +288,20 @@ def main() -> int:
     _stage("SAM2 video tracking and mask extraction", mask_command, model_root=model_root)
     mask_quality = _mask_quality_gate(args, paths["mask_metadata"])
 
-    h_command = base + [
-        "--variant",
-        "H",
+    tethermem_command = base + [
+        "--mode",
+        "tethermem",
         "--mask",
         _relative_or_absolute(paths["patch"]),
         "--output",
         _relative_or_absolute(paths["tethermem"]),
     ]
     if args.overwrite:
-        h_command.append("--overwrite")
-    _stage("TetherMem variant H generation", h_command, model_root=model_root)
+        tethermem_command.append("--overwrite")
+    _stage("TetherMem generation", tethermem_command, model_root=model_root)
 
     _stage(
-        "A/H technical diagnostics",
+        "reference/TetherMem technical diagnostics",
         [
             python,
             "scripts/evaluate_pair.py",

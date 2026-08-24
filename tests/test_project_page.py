@@ -31,6 +31,16 @@ def test_project_page_release_surface() -> None:
     assert 'href="https://github.com/lichen1015/tethermem"' in html
     assert "arXiv · coming soon" in html
     assert html.count("<video controls") == 4
+    assert (
+        'id="tab-p04" aria-selected="true" aria-controls="demo-p04"'
+        in html
+    )
+    assert (
+        'class="demo isActive" id="demo-p04" role="tabpanel"'
+        in html
+    )
+    assert "01 · TRANSFER" in html
+    assert html.index("Tokyo woman") < html.index("Flower market")
 
     for video in (PAGE / "assets" / "videos").glob("*.mp4"):
         assert video.stat().st_size > 1_000_000
