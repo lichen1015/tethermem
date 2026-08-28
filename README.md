@@ -28,7 +28,7 @@
 
 <p align="center">
   <a href="https://lichen1015.github.io/tethermem/"><img src="https://img.shields.io/badge/Project-Page-2786ff?style=flat-square&labelColor=06101a" alt="Project page" /></a>
-  <img src="https://img.shields.io/badge/arXiv-2026%20preprint-b31b1b?style=flat-square" alt="2026 arXiv preprint" />
+  <a href="https://arxiv.org/abs/2608.26902"><img src="https://img.shields.io/badge/arXiv-2608.26902-b31b1b?style=flat-square" alt="arXiv:2608.26902" /></a>
   <img src="https://img.shields.io/badge/Training--free-Inference--time-40dfff?style=flat-square&labelColor=06101a" alt="Training-free inference" />
   <img src="https://img.shields.io/badge/Backbone-Wan2.1--T2V--1.3B-8b73ff?style=flat-square&labelColor=06101a" alt="Wan2.1 T2V 1.3B" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2ee6a6?style=flat-square&labelColor=06101a" alt="MIT license" /></a>
@@ -273,14 +273,16 @@ subject to their upstream licenses; see
 
 ## Citation
 
-If TetherMem is useful in your work, please cite the 2026 arXiv preprint. The
-arXiv identifier will be added after posting.
+If TetherMem is useful in your work, please cite the 2026 arXiv preprint.
 
 ```bibtex
 @article{li2026tethermem,
   title  = {Tether the Subject, Release the Scene: Query-Aware Memory Routing for Long-Horizon Autoregressive Video Generation},
   author = {Li, Chen and Zhang, Peng and Zhou, Hanyu and Zuo, Jialong and Wang, Fei and Zhou, Daiguo and Sang, Nong and Gao, Changxin},
   year   = {2026},
-  note   = {arXiv preprint}
+  eprint = {2608.26902},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.CV},
+  url    = {https://arxiv.org/abs/2608.26902}
 }
 ```

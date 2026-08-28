@@ -29,7 +29,10 @@ def test_project_page_release_surface() -> None:
 
     assert 'rel="canonical" href="https://lichen1015.github.io/tethermem/"' in html
     assert 'href="https://github.com/lichen1015/tethermem"' in html
-    assert "arXiv · coming soon" in html
+    assert 'href="https://arxiv.org/abs/2608.26902"' in html
+    assert "arXiv · 2608.26902" in html
+    assert "eprint = {2608.26902}" in html
+    assert "arXiv · coming soon" not in html
     assert html.count("<video controls") == 4
     assert (
         'id="tab-p04" aria-selected="true" aria-controls="demo-p04"'

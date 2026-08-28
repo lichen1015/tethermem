@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#06101a" />
     <meta name="description" content="TetherMem preserves subject identity while restoring scene progression in long-horizon autoregressive video generation." />
+    <meta name="citation_title" content="Tether the Subject, Release the Scene: Query-Aware Memory Routing for Long-Horizon Autoregressive Video Generation" />
+    <meta name="citation_publication_date" content="2026/08/27" />
+    <meta name="citation_pdf_url" content="https://arxiv.org/pdf/2608.26902" />
     <link rel="canonical" href="https://lichen1015.github.io/tethermem/" />
     <meta property="og:type" content="article" />
     <meta property="og:title" content="TetherMem — Tether the Subject, Release the Scene" />
@@ -23,8 +26,10 @@
         "@type": "ScholarlyArticle",
         "headline": "Tether the Subject, Release the Scene: Query-Aware Memory Routing for Long-Horizon Autoregressive Video Generation",
         "description": "TetherMem preserves subject identity while restoring scene progression in long-horizon autoregressive video generation.",
-        "datePublished": "2026",
+        "datePublished": "2026-08-27",
         "url": "https://lichen1015.github.io/tethermem/",
+        "sameAs": "https://arxiv.org/abs/2608.26902",
+        "identifier": "arXiv:2608.26902",
         "image": "https://lichen1015.github.io/tethermem/og.png",
         "isAccessibleForFree": true,
         "author": [
@@ -103,8 +108,12 @@
       .actions { margin-top: 31px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
       .button { min-height: 46px; padding: 10px 18px; border: 1px solid rgba(157, 190, 215, .28); border-radius: 999px; display: inline-flex; align-items: center; gap: 9px; background: rgba(12, 26, 39, .64); color: #c7d4dd; font-size: .86rem; font-weight: 730; transition: transform .16s ease, border-color .16s ease, color .16s ease; }
       .button:hover { transform: translateY(-2px); }
+      .button.paper { border-color: rgba(64, 223, 255, .52); background: rgba(18, 67, 86, .65); color: #e4fbff; }
+      .button.paper:hover { border-color: var(--cyan); color: #fff; }
       .button.pending { color: #758997; cursor: default; }
       .button.pending:hover { transform: none; }
+      .textLink { color: #087da5; font-weight: 730; text-decoration: underline; text-decoration-color: rgba(8, 125, 165, .35); text-underline-offset: 3px; }
+      .textLink:hover { color: #045c7b; text-decoration-color: currentColor; }
       .heroNote { margin: 17px 0 0; color: #647e90; font-size: .74rem; }
 
       .summary { position: relative; z-index: 2; border-block: 1px solid rgba(141, 188, 219, .18); background: rgba(8, 20, 31, .88); }
@@ -396,7 +405,7 @@
             <div class="affiliations"><span><sup>1</sup>Huazhong University of Science and Technology</span><span><sup>2</sup>MiLM Plus, Xiaomi Inc.</span><span><sup>*</sup>Corresponding author</span></div>
           </div>
           <div class="actions">
-            <span class="button pending">arXiv · coming soon</span><a class="button" href="https://github.com/lichen1015/tethermem">Code · GitHub ↗</a>
+            <a class="button paper" href="https://arxiv.org/abs/2608.26902" target="_blank" rel="noopener noreferrer">arXiv · 2608.26902 ↗</a><a class="button" href="https://github.com/lichen1015/tethermem" target="_blank" rel="noopener noreferrer">Code · GitHub ↗</a>
           </div>
           <p class="heroNote">Training-free · frozen video generator · inference-time intervention</p>
         </header>
@@ -567,7 +576,7 @@
       </div></section>
 
       <section class="citationSection" id="citation"><div class="shell citationGrid">
-        <div><div class="heading"><p class="eyebrow">Citation</p><h2>Reference TetherMem.</h2><p>The arXiv identifier will be inserted here after submission.</p></div><p class="copyStatus" id="copy-status" aria-live="polite"></p></div>
+        <div><div class="heading"><p class="eyebrow">Citation</p><h2>Reference TetherMem.</h2><p>The preprint is available on <a class="textLink" href="https://arxiv.org/abs/2608.26902" target="_blank" rel="noopener noreferrer">arXiv:2608.26902 ↗</a>.</p></div><p class="copyStatus" id="copy-status" aria-live="polite"></p></div>
         <div class="bibCard"><div class="bibToolbar"><span>BIBTEX</span><button class="copyButton" type="button" data-copy-bibtex>Copy BibTeX</button></div><pre class="bibtex" id="bibtex"><code>@article{li2026tethermem,
   title  = {Tether the Subject, Release the Scene:
             Query-Aware Memory Routing for Long-Horizon
@@ -576,7 +585,10 @@
             Zuo, Jialong and Wang, Fei and Zhou, Daiguo and
             Sang, Nong and Gao, Changxin},
   year   = {2026},
-  note   = {arXiv preprint}
+  eprint = {2608.26902},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.CV},
+  url    = {https://arxiv.org/abs/2608.26902}
 }</code></pre></div>
       </div></section>
     </main>
