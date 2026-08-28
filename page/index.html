@@ -80,12 +80,14 @@
       .skipLink:focus { transform: translateY(0); }
 
       .navWrap { position: fixed; top: 0; left: 0; z-index: 100; width: 100%; padding: 14px 0; pointer-events: none; }
-      .topbar { min-height: 58px; padding: 8px 10px 8px 15px; display: flex; align-items: center; justify-content: space-between; gap: 24px; border: 1px solid rgba(153, 204, 233, .22); border-radius: 18px; background: rgba(6, 16, 26, .78); box-shadow: 0 15px 45px rgba(0, 0, 0, .22); backdrop-filter: blur(18px) saturate(135%); pointer-events: auto; }
-      .wordmark { display: inline-flex; align-items: center; gap: 10px; color: #ecf8ff; font-weight: 790; letter-spacing: -.03em; }
+      .topbar { min-height: 64px; padding: 8px 10px 8px 15px; display: grid; grid-template-columns: minmax(150px, 1fr) auto minmax(150px, 1fr); align-items: center; gap: 24px; border: 1px solid rgba(153, 204, 233, .22); border-radius: 18px; background: rgba(6, 16, 26, .78); box-shadow: 0 15px 45px rgba(0, 0, 0, .22); backdrop-filter: blur(18px) saturate(135%); pointer-events: auto; }
+      .wordmark { justify-self: start; display: inline-flex; align-items: center; gap: 10px; color: #ecf8ff; font-weight: 790; letter-spacing: -.03em; }
       .mark { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 9px; background: linear-gradient(135deg, var(--cyan), #a5f6ff); color: #03121d; box-shadow: 0 0 24px rgba(64, 223, 255, .26); font-family: var(--serif); }
-      .navlinks { display: flex; align-items: center; gap: 25px; color: #9bb0bf; font-size: .83rem; }
+      .navlinks { justify-self: center; display: flex; align-items: center; gap: 25px; color: #9bb0bf; font-size: .83rem; }
       .navlinks a { transition: color .15s ease; }
       .navlinks a:hover { color: var(--cyan); }
+      .navPaper { justify-self: end; min-height: 46px; padding: 10px 23px; border: 1px solid rgba(138, 235, 255, .72); border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--cyan), #9ceeff); color: #03131d; box-shadow: 0 8px 25px rgba(64, 223, 255, .2); font-size: .82rem; font-weight: 830; letter-spacing: .01em; white-space: nowrap; transition: transform .16s ease, box-shadow .16s ease; }
+      .navPaper:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(64, 223, 255, .3); }
       .darkSurface { position: relative; overflow: hidden; color: #edf8ff; background: var(--night); background-image: radial-gradient(circle at 78% 10%, rgba(39, 134, 255, .25), transparent 28rem), radial-gradient(circle at 12% 48%, rgba(139, 115, 255, .14), transparent 32rem), linear-gradient(rgba(64, 223, 255, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(64, 223, 255, .035) 1px, transparent 1px); background-size: auto, auto, 56px 56px, 56px 56px; }
       .darkSurface::after { content: ""; position: absolute; inset: auto 0 0; height: 180px; background: linear-gradient(transparent, rgba(8, 22, 34, .78)); pointer-events: none; }
       .hero { position: relative; z-index: 1; min-height: 720px; padding: 142px 0 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
@@ -306,6 +308,9 @@
       .footerGrid p { margin: 8px 0 0; color: var(--muted); font-size: .78rem; }
 
       @media (max-width: 960px) {
+        .topbar { grid-template-columns: minmax(125px, 1fr) auto minmax(125px, 1fr); gap: 16px; }
+        .navlinks { gap: 18px; font-size: .78rem; }
+        .navPaper { padding-inline: 17px; }
         .resultHighlights { grid-template-columns: 1fr 1fr; }
         .resultHighlight.primary { grid-column: 1 / -1; }
         .benchmarkMeta { grid-template-columns: 1fr 1fr; }
@@ -321,8 +326,9 @@
       @media (max-width: 760px) {
         .shell { width: min(calc(100% - 30px), var(--max)); }
         .navWrap { padding-top: 9px; }
-        .topbar { min-height: 53px; padding-left: 11px; border-radius: 15px; }
+        .topbar { min-height: 57px; padding-left: 11px; grid-template-columns: 1fr auto; gap: 12px; border-radius: 15px; }
         .navlinks { display: none; }
+        .navPaper { min-height: 40px; padding: 8px 15px; border-radius: 11px; font-size: .74rem; }
         .hero { min-height: 0; padding: 116px 0 72px; }
         .labLockup { margin-bottom: 28px; }
         .hero h1 { font-size: clamp(3rem, 15vw, 4.85rem); }
@@ -362,6 +368,7 @@
 
       @media (max-width: 430px) {
         .wordmark { font-size: .91rem; }
+        .navPaper { padding-inline: 12px; }
         .labLockup { max-width: 100%; gap: 8px; font-size: .61rem; }
         .labLockup img { height: 19px; }
         .labLockup img.xiaomiLogo { height: 19px; }
@@ -384,7 +391,8 @@
     <div class="navWrap">
       <nav class="topbar shell" aria-label="Primary navigation">
         <a class="wordmark" href="#top"><span class="mark">T</span><span>TetherMem</span></a>
-        <div class="navlinks"><a href="#demo">Demo</a><a href="#results">Results</a><a href="#problem">Problem</a><a href="#method">Method</a><a href="#evidence">Evidence</a><a href="https://github.com/lichen1015/tethermem">Code</a></div>
+        <div class="navlinks"><a href="#demo">Demo</a><a href="#results">Results</a><a href="#problem">Problem</a><a href="#method">Method</a><a href="#evidence">Evidence</a></div>
+        <a class="navPaper" href="https://arxiv.org/abs/2608.26902" target="_blank" rel="noopener noreferrer">Read Paper</a>
       </nav>
     </div>
 
@@ -405,7 +413,7 @@
             <div class="affiliations"><span><sup>1</sup>Huazhong University of Science and Technology</span><span><sup>2</sup>MiLM Plus, Xiaomi Inc.</span><span><sup>*</sup>Corresponding author</span></div>
           </div>
           <div class="actions">
-            <a class="button paper" href="https://arxiv.org/abs/2608.26902" target="_blank" rel="noopener noreferrer">arXiv · 2608.26902 ↗</a><a class="button" href="https://github.com/lichen1015/tethermem" target="_blank" rel="noopener noreferrer">Code · GitHub ↗</a>
+            <a class="button paper" href="https://arxiv.org/abs/2608.26902" target="_blank" rel="noopener noreferrer">arXiv ↗</a><a class="button" href="https://github.com/lichen1015/tethermem" target="_blank" rel="noopener noreferrer">Code · GitHub ↗</a>
           </div>
           <p class="heroNote">Training-free · frozen video generator · inference-time intervention</p>
         </header>
@@ -576,7 +584,7 @@
       </div></section>
 
       <section class="citationSection" id="citation"><div class="shell citationGrid">
-        <div><div class="heading"><p class="eyebrow">Citation</p><h2>Reference TetherMem.</h2><p>The preprint is available on <a class="textLink" href="https://arxiv.org/abs/2608.26902" target="_blank" rel="noopener noreferrer">arXiv:2608.26902 ↗</a>.</p></div><p class="copyStatus" id="copy-status" aria-live="polite"></p></div>
+        <div><div class="heading"><p class="eyebrow">Citation</p><h2>Reference TetherMem.</h2><p>The preprint is available on <a class="textLink" href="https://arxiv.org/abs/2608.26902" target="_blank" rel="noopener noreferrer">arXiv ↗</a>.</p></div><p class="copyStatus" id="copy-status" aria-live="polite"></p></div>
         <div class="bibCard"><div class="bibToolbar"><span>BIBTEX</span><button class="copyButton" type="button" data-copy-bibtex>Copy BibTeX</button></div><pre class="bibtex" id="bibtex"><code>@article{li2026tethermem,
   title  = {Tether the Subject, Release the Scene:
             Query-Aware Memory Routing for Long-Horizon

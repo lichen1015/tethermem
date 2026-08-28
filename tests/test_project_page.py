@@ -30,7 +30,11 @@ def test_project_page_release_surface() -> None:
     assert 'rel="canonical" href="https://lichen1015.github.io/tethermem/"' in html
     assert 'href="https://github.com/lichen1015/tethermem"' in html
     assert 'href="https://arxiv.org/abs/2608.26902"' in html
-    assert "arXiv · 2608.26902" in html
+    assert '<a class="navPaper" href="https://arxiv.org/abs/2608.26902"' in html
+    assert ">Read Paper</a>" in html
+    assert '<div class="navlinks"><a href="#demo">Demo</a><a href="#results">Results</a><a href="#problem">Problem</a><a href="#method">Method</a><a href="#evidence">Evidence</a></div>' in html
+    assert "arXiv · 2608.26902" not in html
+    assert ">arXiv ↗</a>" in html
     assert "eprint = {2608.26902}" in html
     assert "arXiv · coming soon" not in html
     assert html.count("<video controls") == 4
